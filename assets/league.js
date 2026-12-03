@@ -44,7 +44,8 @@
   var GAMES = {
     pokemon:   { key: "pokemon",   label: "Pokémon League",      short: "Pokémon",   dow: 1, day: "Monday",   color: "#ffcb05", events: "pokemon-events" },
     onepiece:  { key: "onepiece",  label: "One Piece Open Play", short: "One Piece", dow: 2, day: "Tuesday",  color: "#ff5a5f", events: "one-piece-events" },
-    riftbound: { key: "riftbound", label: "Nexus Nights", short: "Riftbound", dow: 4, day: "Thursday", color: "#17c0d6", events: "riftbound-events" }
+    riftbound: { key: "riftbound", label: "Nexus Nights",       short: "Riftbound", dow: 4, day: "Thursday", color: "#17c0d6", events: "riftbound-events" },
+    mtg:       { key: "mtg",       label: "Friday Night Magic", short: "Magic",     dow: 5, day: "Friday",   color: "#a07bff", events: "mtg-events" }
   };
   var DOW = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
