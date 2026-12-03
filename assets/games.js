@@ -45,7 +45,7 @@
   // League check-in runs on the game's weekday, store time (Eastern), from noon.
   // We show the check-in button on the tap page then, pointing at the same
   // league.html sign-in the TV QR uses.
-  var LEAGUE_DOW = { pokemon: 1, onepiece: 2 };   // pokemon = Monday, onepiece = Tuesday
+  var LEAGUE_DOW = { pokemon: 1, onepiece: 2, riftbound: 4 };   // Mon / Tue / Thu
   var LEAGUE_OPEN_HOUR = 12;                       // self check-in opens at noon
   function easternNowParts() {
     try {

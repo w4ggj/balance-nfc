@@ -31,7 +31,7 @@
   // League Pass nights (store time). On these nights the TV roster
   // (league-board.html) replaces the game's "tonight's event" splash whenever
   // no live tournament board is up. Keep in sync with GAMES in league.js.
-  var LEAGUE_NIGHTS = { pokemon: "Mon", onepiece: "Tue" };
+  var LEAGUE_NIGHTS = { pokemon: "Mon", onepiece: "Tue", riftbound: "Thu" };
   function leagueNight(game) { return LEAGUE_NIGHTS[game] === fmt(new Date(), { weekday: "short" }); }
   function isTomorrow(d) { var t = new Date(); t.setDate(t.getDate() + 1); return dayKey(d) === dayKey(t); }
   // Parse an event start. All-day events arrive as a date-only string
