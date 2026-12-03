@@ -45,12 +45,21 @@
     pokemon:   { key: "pokemon",   label: "Pokémon League",      short: "Pokémon",   dow: 1, day: "Monday",   color: "#ffcb05", events: "pokemon-events" },
     onepiece:  { key: "onepiece",  label: "One Piece Open Play", short: "One Piece", dow: 2, day: "Tuesday",  color: "#ff5a5f", events: "one-piece-events" },
     riftbound: { key: "riftbound", label: "Nexus Nights",       short: "Riftbound", dow: 4, day: "Thursday", color: "#17c0d6", events: "riftbound-events" },
-    mtg:       { key: "mtg",       label: "Friday Night Magic", short: "Magic",     dow: 5, day: "Friday",   color: "#a07bff", events: "mtg-events" }
+    mtg:       { key: "mtg",       label: "Friday Night Magic", short: "Magic",     dow: 5, day: "Friday",   color: "#a07bff", events: "mtg-events" },
+    // D&D runs TWO nights (Tue + Thu) and isn't an NFC-toggle game — players
+    // check in from a printed QR sign (league-qr.html?game=dnd), not a table tag.
+    dnd:       { key: "dnd",       label: "D&D Nights",         short: "D&D",       dow: 2, dows: [2, 4], day: "Tuesday or Thursday", color: "#7048e8", events: null, nfc: false }
   };
   var DOW = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   var MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+  // Nights a game runs on (array of weekday numbers). Single-night games keep
+  // their scalar `dow`; a multi-night game (D&D: Tue + Thu) uses `dows`.
+  function nights(game) { var g = GAMES[game]; return g ? (g.dows || [g.dow]) : []; }
+  function nightsPhrase(game) { return nights(game).map(function (d) { return DAYS[d] + "s"; }).join(" or "); } // "Mondays" / "Tuesdays or Thursdays"
+  function nightsAbbr(game) { return nights(game).map(function (d) { return DAYS[d].slice(0, 3); }).join("/"); }   // "Mon" / "Tue/Thu"
 
   // ---- Engine (pure; node-testable) -------------------------------------
 
@@ -77,9 +86,11 @@
 
   // The game's last league night in a month, e.g. the last Monday.
   function lastNightOfMonth(game, y, m) {
-    var last = new Date(Date.UTC(y, m, 0)).getUTCDate();
-    var back = (new Date(Date.UTC(y, m - 1, last)).getUTCDay() - GAMES[game].dow + 7) % 7;
-    return dateId(y, m, last - back);
+    var last = new Date(Date.UTC(y, m, 0)).getUTCDate(), ns = nights(game);
+    for (var d = last; d >= 1; d--) {
+      if (ns.indexOf(new Date(Date.UTC(y, m - 1, d)).getUTCDay()) >= 0) return dateId(y, m, d);
+    }
+    return dateId(y, m, last);
   }
   // The next drawing: this month's last league night, unless it has passed or
   // its drawing already ran, then next month's.
@@ -93,13 +104,17 @@
     var p = parseId(id);
     return { id: id, month: MONTHS[p.m - 1], label: niceDate(id, true), tonight: id === e.id };
   }
-  function isLeagueNight(game, now) { return !!GAMES[game] && eastern(now).dow === GAMES[game].dow; }
+  function isLeagueNight(game, now) { return nights(game).indexOf(eastern(now).dow) >= 0; }
   function checkinOpen(game, now) { var e = eastern(now); return isLeagueNight(game, now) && e.hour >= OPEN_HOUR; }
-  // Which game's league night is it right now (store time)? null if neither.
+  // Which game's league night is it right now (store time)? Only when exactly
+  // one game runs tonight — on a shared night (Tue = One Piece + D&D, Thu =
+  // Riftbound + D&D) it's ambiguous, so return null and let the page show a
+  // picker. Pages reached by QR/tag always pass ?game=, so this only affects a
+  // bare league.html with no game.
   function gameTonight(now) {
-    var d = eastern(now).dow, k = null;
-    Object.keys(GAMES).forEach(function (g) { if (GAMES[g].dow === d) k = g; });
-    return k;
+    var d = eastern(now).dow, hits = [];
+    Object.keys(GAMES).forEach(function (g) { if (nights(g).indexOf(d) >= 0) hits.push(g); });
+    return hits.length === 1 ? hits[0] : null;
   }
 
   function displayName(p) {
@@ -474,7 +489,7 @@
     root.innerHTML = "";
     var c = card("Which league?", "Pick tonight's game.");
     Object.keys(GAMES).forEach(function (g) {
-      var a = el("a", "btn primary", GAMES[g].label + " · " + GAMES[g].day + "s");
+      var a = el("a", "btn primary", GAMES[g].label + " · " + nightsPhrase(g));
       a.href = "league.html?game=" + g; a.style.marginTop = "10px"; c.appendChild(a);
     });
     root.appendChild(c);
@@ -506,7 +521,7 @@
 
       var tabs = el("div", "lp-tabs");
       Object.keys(GAMES).forEach(function (g) {
-        var b = el("button", "lp-tab" + (g === game ? " on" : ""), GAMES[g].short + " · " + GAMES[g].day.slice(0, 3));
+        var b = el("button", "lp-tab" + (g === game ? " on" : ""), GAMES[g].short + " · " + nightsAbbr(g));
         b.addEventListener("click", function () { setGame(g); });
         tabs.appendChild(b);
       });
@@ -517,7 +532,7 @@
       var hereIds = Object.keys(day).sort(function (a, b) { return nameOf(L, a).localeCompare(nameOf(L, b)); });
       var tc = card("Tonight · " + niceDate(today, true), night
         ? hereIds.length + " checked in for " + G.label + "."
-        : "Not a " + G.short + " night (" + G.short + " is " + G.day + "s). Check-ins here still count if you need them.");
+        : "Not a " + G.short + " night (" + G.short + " is " + nightsPhrase(game) + "). Check-ins here still count if you need them.");
       if (!hereIds.length) tc.appendChild(el("p", "hint", "No one checked in yet."));
       hereIds.forEach(function (pid) {
         var r = el("div", "cl-frow");
@@ -787,7 +802,7 @@
     function loadTonight() {
       var host = $("lpbTonight");
       function fallback() { host.innerHTML = ""; host.appendChild(el("div", "lpb-ev", G.short + " Open Play")); host.appendChild(el("div", "lpb-evmeta", "Free to play · all levels welcome")); }
-      if (demo || !global.BGFG) { fallback(); return; }
+      if (demo || !global.BGFG || !G.events) { fallback(); return; }
       fetch("https://balancegamingfl.com/collections/" + G.events + "/products.json?limit=250", { cache: "no-store" })
         .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
         .then(function (data) {
