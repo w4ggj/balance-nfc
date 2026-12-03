@@ -24,7 +24,7 @@ Until it's in, check-ins and the staff console get "permission denied".
   ".read": true,
 
   "meta": {
-    "$game": { ".write": "$game === 'pokemon' || $game === 'onepiece' || $game === 'riftbound'" }
+    "$game": { ".write": "$game === 'pokemon' || $game === 'onepiece' || $game === 'riftbound' || $game === 'mtg'" }
   },
 
   "players": {
@@ -38,7 +38,7 @@ Until it's in, check-ins and the staff console get "permission denied".
     "$game": {
       "$date": {
         "$pid": {
-          ".write": "($game === 'pokemon' || $game === 'onepiece' || $game === 'riftbound') && (!data.exists() || !newData.exists())",
+          ".write": "($game === 'pokemon' || $game === 'onepiece' || $game === 'riftbound' || $game === 'mtg') && (!data.exists() || !newData.exists())",
           ".validate": "newData.isNumber() && newData.val() === now && root.child('league/players/' + $pid).exists()"
         }
       }
@@ -47,7 +47,7 @@ Until it's in, check-ins and the staff console get "permission denied".
 
   "draws": {
     "$game": {
-      "$date": { ".write": "$game === 'pokemon' || $game === 'onepiece' || $game === 'riftbound'" }
+      "$date": { ".write": "$game === 'pokemon' || $game === 'onepiece' || $game === 'riftbound' || $game === 'mtg'" }
     }
   }
 }
