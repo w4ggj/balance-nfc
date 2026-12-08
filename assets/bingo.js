@@ -75,6 +75,65 @@
     });
   }
 
+  // ---- shared audio: chime + spoken ball call-out ----------------------
+  // Browsers block audio until the page gets a user gesture, so call arm()
+  // from inside a click/tap. Each ball plays a Web Audio chime (works on
+  // almost any browser, even TVs with no voices) then speaks the ball via
+  // speech synthesis (needs an installed voice). resume() every time so
+  // kiosk tab-suspension doesn't mute it.
+  function createAnnouncer() {
+    var actx = null, voice = null, armed = false;
+    var synth = global.speechSynthesis || null;
+    function pickVoice() {
+      if (!synth || !synth.getVoices) return null;
+      var vs = synth.getVoices() || []; if (!vs.length) return null;
+      var en = vs.filter(function (v) { return /^en[-_]?/i.test(v.lang || ""); });
+      return en[0] || vs[0];
+    }
+    function resume() {
+      try { if (actx && actx.state === "suspended") actx.resume(); } catch (e) {}
+      try { if (synth) synth.resume(); } catch (e) {}
+    }
+    function arm() {                       // call inside a user gesture
+      resume();
+      if (!armed) { armed = true; try { actx = actx || new (global.AudioContext || global.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch (e) {} }
+      voice = voice || pickVoice();
+    }
+    function chime() {
+      if (!actx) return;
+      try {
+        var t = actx.currentTime;
+        [784, 1175].forEach(function (f, i) {
+          var o = actx.createOscillator(), g = actx.createGain(), s = t + i * 0.15;
+          o.type = "sine"; o.frequency.value = f;
+          g.gain.setValueAtTime(0.0001, s);
+          g.gain.exponentialRampToValueAtTime(0.5, s + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, s + 0.16);
+          o.connect(g); g.connect(actx.destination); o.start(s); o.stop(s + 0.17);
+        });
+      } catch (e) {}
+    }
+    function say(text) {
+      resume(); chime();
+      if (!synth) return;
+      try {
+        voice = voice || pickVoice();
+        var u = new SpeechSynthesisUtterance(text);
+        if (voice) { u.voice = voice; u.lang = voice.lang || "en-US"; } else u.lang = "en-US";
+        u.rate = 0.9; u.volume = 1;
+        synth.cancel();
+        setTimeout(function () { try { synth.speak(u); } catch (e) {} }, 220); // let the chime ring first
+      } catch (e) {}
+    }
+    if (synth && "onvoiceschanged" in synth) synth.onvoiceschanged = function () { voice = pickVoice(); };
+    return {
+      arm: arm, say: say,
+      isArmed: function () { return armed; },
+      hasVoice: function () { return !!(synth && (voice || pickVoice() || ((synth.getVoices && synth.getVoices()) || []).length)); },
+      canAudio: function () { return !!actx; }
+    };
+  }
+
   // ---- host console (bingo-admin.html) ---------------------------------
   function initAdmin() {
     var root = document.getElementById("bgAdmin");
@@ -91,12 +150,24 @@
     var callBtn = el("button", "btn primary bg-call", "Call next ball");
     root.appendChild(callBtn);
 
+    // ball call-outs on THIS device (the host's phone/tablet reliably has a
+    // voice, and tapping "Call next ball" is the gesture that unlocks audio)
+    var A = createAnnouncer();
+    var sndOn = true; try { sndOn = localStorage.getItem("bgSound") !== "0"; } catch (e) {}
+    function sndLabel() { return sndOn ? "🔊 Calling balls aloud" : "🔇 Call-outs off"; }
+
     var ctl = el("div", "bg-ctl");
+    var sndBtn = el("button", "btn ghost sm", sndLabel());
+    sndBtn.addEventListener("click", function () {
+      sndOn = !sndOn; try { localStorage.setItem("bgSound", sndOn ? "1" : "0"); } catch (e) {}
+      sndBtn.textContent = sndLabel();
+      if (sndOn) { A.arm(); A.say("Sound on"); }
+    });
     var undoBtn = el("button", "btn ghost sm", "Undo last ball");
     var roundBtn = el("button", "btn ghost sm", "New round");
     var resetBtn = el("button", "btn ghost sm", "Reset game");
     var tvWrap = el("label", "bg-tv"); var tv = el("input"); tv.type = "checkbox"; tvWrap.appendChild(tv); tvWrap.appendChild(el("span", null, " Show board on main TV"));
-    ctl.appendChild(undoBtn); ctl.appendChild(roundBtn); ctl.appendChild(resetBtn); ctl.appendChild(tvWrap);
+    ctl.appendChild(sndBtn); ctl.appendChild(undoBtn); ctl.appendChild(roundBtn); ctl.appendChild(resetBtn); ctl.appendChild(tvWrap);
     root.appendChild(ctl);
 
     // add player (persistent — never rebuilt by the poll)
@@ -112,6 +183,7 @@
     function load() { return BGF.fbGet("bingo"); }
     var busy = false;
     callBtn.addEventListener("click", function () {
+      if (sndOn) A.arm();                      // unlock audio on this gesture
       if (busy) return; busy = true; callBtn.disabled = true;
       load().then(function (b) {
         var next = pickNext(b && b.called);
@@ -158,11 +230,17 @@
     });
 
     // --- render dynamic bits only when data changed (keeps inputs stable) ---
-    var lastSig = null;
+    var lastSig = null, lastBallKey = null, firstBall = true;
     function draw(b) {
       b = b || {};
       var sig = JSON.stringify([b.round, b.current, b.called, b.players, b.winners, b.show]);
       if (sig === lastSig) return; lastSig = sig;
+
+      // speak a newly-drawn ball (skip first render + new-round/reset clear)
+      var ballKey = b.current ? (b.round + ":" + b.current.n + ":" + (b.current.ts || "")) : null;
+      if (firstBall) { lastBallKey = ballKey; firstBall = false; }
+      else if (ballKey && ballKey !== lastBallKey) { if (sndOn && A.isArmed()) A.say(b.current.letter + " " + b.current.n); lastBallKey = ballKey; }
+      else { lastBallKey = ballKey; }
 
       roundLbl.textContent = "Round " + (b.round || 1);
       current.textContent = b.current ? (b.current.letter + " " + b.current.n) : "—";
@@ -217,38 +295,21 @@
     // voice installed, which many smart-TV / streaming-stick browsers lack).
     // The chip reports what the screen can actually do. ?sound=0 silences it.
     var sound = new URLSearchParams(location.search).get("sound") !== "0";
-    var chip = null, unlocked = false, actx = null, voice = null;
-    var synth = global.speechSynthesis || null;
-
+    var A = createAnnouncer();
+    var chip = null;
     function setChip(txt, keep) {
       if (!chip) { chip = el("div", "bgb-audiohint"); document.body.appendChild(chip); }
       chip.textContent = txt; chip.style.display = "";
       clearTimeout(chip._t);
       if (!keep) chip._t = setTimeout(function () { if (chip) chip.style.display = "none"; }, 4000);
     }
-    function pickVoice() {
-      if (!synth) return null;
-      var vs = (synth.getVoices && synth.getVoices()) || [];
-      if (!vs.length) return null;
-      var en = vs.filter(function (v) { return /^en[-_]?/i.test(v.lang || ""); });
-      return en[0] || vs[0];
-    }
-    function resumeAudio() {
-      try { if (actx && actx.state === "suspended") actx.resume(); } catch (e) {}
-      try { if (synth) synth.resume(); } catch (e) {}
-    }
     function unlock() {
-      resumeAudio();
-      if (unlocked) return;
-      unlocked = true;
-      try { actx = actx || new (global.AudioContext || global.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch (e) {}
-      if (synth) { try { var w = new SpeechSynthesisUtterance("Sound on"); voice = pickVoice(); if (voice) { w.voice = voice; w.lang = voice.lang || "en-US"; } synth.speak(w); } catch (e) {} }
-      // report what this screen can do, once voices have had a moment to load
-      setTimeout(function () {
-        voice = voice || pickVoice();
-        var hasTTS = !!(synth && (voice || ((synth.getVoices && synth.getVoices()) || []).length));
-        if (hasTTS) setChip("🔊 Sound on — balls will be called out", false);
-        else if (actx) setChip("🔉 Sound on (chime only — this screen has no voice)", true);
+      var first = !A.isArmed();
+      A.arm();
+      if (first && sound) A.say("Sound on");
+      setTimeout(function () {                // report what this screen can do
+        if (A.hasVoice()) setChip("🔊 Sound on — balls will be called out", false);
+        else if (A.canAudio()) setChip("🔉 Sound on (chime only — this screen has no voice)", true);
         else setChip("⚠️ This screen can’t play sound — try a laptop or mini-PC", true);
       }, 700);
     }
@@ -257,35 +318,10 @@
       ["pointerdown", "click", "keydown", "touchstart"].forEach(function (ev) {
         document.addEventListener(ev, unlock);
       });
-      if (synth && "onvoiceschanged" in synth) synth.onvoiceschanged = function () { voice = pickVoice(); };
-    }
-    function chime() {
-      if (!actx) return;
-      try {
-        var t = actx.currentTime;
-        [784, 1175].forEach(function (f, i) {
-          var o = actx.createOscillator(), g = actx.createGain(), s = t + i * 0.15;
-          o.type = "sine"; o.frequency.value = f;
-          g.gain.setValueAtTime(0.0001, s);
-          g.gain.exponentialRampToValueAtTime(0.5, s + 0.02);
-          g.gain.exponentialRampToValueAtTime(0.0001, s + 0.16);
-          o.connect(g); g.connect(actx.destination); o.start(s); o.stop(s + 0.17);
-        });
-      } catch (e) {}
     }
     function announce(letter, n) {
-      if (!sound || !unlocked) return;
-      resumeAudio();
-      chime();
-      if (!synth) return;
-      try {
-        voice = voice || pickVoice();
-        var u = new SpeechSynthesisUtterance(letter + " " + n);
-        if (voice) { u.voice = voice; u.lang = voice.lang || "en-US"; } else { u.lang = "en-US"; }
-        u.rate = 0.9; u.volume = 1;
-        synth.cancel();                        // drop any queued call so they don't pile up
-        setTimeout(function () { try { synth.speak(u); } catch (e) {} }, 220); // let the chime ring first
-      } catch (e) {}
+      if (!sound || !A.isArmed()) return;
+      A.say(letter + " " + n);
     }
 
     function draw(b) {
