@@ -269,8 +269,25 @@
     // video player) — no tap and no device voice needed. ?sound=0 silences it.
     var sound = new URLSearchParams(location.search).get("sound") !== "0";
     var A = createCaller();
-    if (sound) A.preload();
-    function announce(letter, n) { if (sound) A.call(n); }
+    var hintEl = null;
+    function hint(show) {
+      if (show && !hintEl) { hintEl = el("div", "bgb-audiohint", "🔊 Click this screen once to turn on sound"); (document.body || root).appendChild(hintEl); }
+      if (hintEl) hintEl.style.display = show ? "" : "none";
+    }
+    if (sound) {
+      A.preload();
+      // Fully Kiosk autoplays with no gesture, so its TV never needs this. A
+      // plain browser (e.g. a mini-PC on the other TV) blocks autoplay until
+      // one click — prime the audio on the first gesture of any kind.
+      var primed = false;
+      var prime = function () { if (primed) return; primed = true; A.confirm(); hint(false); };
+      ["pointerdown", "click", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, prime, { once: true }); });
+    }
+    function announce(letter, n) {
+      if (!sound) return;
+      var p = A.call(n);
+      if (p && p.then) p.then(function (ok) { if (ok === false) hint(true); }); // autoplay blocked → ask for one click
+    }
 
     function draw(b) {
       b = b || {};
