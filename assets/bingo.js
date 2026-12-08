@@ -209,25 +209,82 @@
     var root = document.getElementById("bgBoard");
     var lastSig = null, lastBallKey = null, firstBall = true;
 
-    // Spoken ball call-outs. Browsers gate audio until a user gesture, so show a
-    // one-time "tap to enable" pill (also primed by any key/click/touch); a ball
-    // that actually speaks hides it. ?sound=0 turns call-outs off for a screen.
+    // ---- Ball call-outs -------------------------------------------------
+    // Browsers block audio until the screen gets a user gesture, so we show a
+    // status chip and arm EVERY tap/click/key/remote press to unlock. Two cues
+    // play per ball: a short chime via Web Audio (works on almost any browser,
+    // incl. TVs with no TTS) and a spoken "I 25" via speech synthesis (needs a
+    // voice installed, which many smart-TV / streaming-stick browsers lack).
+    // The chip reports what the screen can actually do. ?sound=0 silences it.
     var sound = new URLSearchParams(location.search).get("sound") !== "0";
-    var hint = null;
-    if (sound && global.speechSynthesis) {
-      hint = el("div", "bgb-audiohint", "🔊 Tap to enable ball call-outs");
-      document.body.appendChild(hint);
-      var prime = function () { try { var u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} if (hint) hint.style.display = "none"; };
-      ["click", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, prime, { once: true }); });
+    var chip = null, unlocked = false, actx = null, voice = null;
+    var synth = global.speechSynthesis || null;
+
+    function setChip(txt, keep) {
+      if (!chip) { chip = el("div", "bgb-audiohint"); document.body.appendChild(chip); }
+      chip.textContent = txt; chip.style.display = "";
+      clearTimeout(chip._t);
+      if (!keep) chip._t = setTimeout(function () { if (chip) chip.style.display = "none"; }, 4000);
+    }
+    function pickVoice() {
+      if (!synth) return null;
+      var vs = (synth.getVoices && synth.getVoices()) || [];
+      if (!vs.length) return null;
+      var en = vs.filter(function (v) { return /^en[-_]?/i.test(v.lang || ""); });
+      return en[0] || vs[0];
+    }
+    function resumeAudio() {
+      try { if (actx && actx.state === "suspended") actx.resume(); } catch (e) {}
+      try { if (synth) synth.resume(); } catch (e) {}
+    }
+    function unlock() {
+      resumeAudio();
+      if (unlocked) return;
+      unlocked = true;
+      try { actx = actx || new (global.AudioContext || global.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch (e) {}
+      if (synth) { try { var w = new SpeechSynthesisUtterance("Sound on"); voice = pickVoice(); if (voice) { w.voice = voice; w.lang = voice.lang || "en-US"; } synth.speak(w); } catch (e) {} }
+      // report what this screen can do, once voices have had a moment to load
+      setTimeout(function () {
+        voice = voice || pickVoice();
+        var hasTTS = !!(synth && (voice || ((synth.getVoices && synth.getVoices()) || []).length));
+        if (hasTTS) setChip("🔊 Sound on — balls will be called out", false);
+        else if (actx) setChip("🔉 Sound on (chime only — this screen has no voice)", true);
+        else setChip("⚠️ This screen can’t play sound — try a laptop or mini-PC", true);
+      }, 700);
+    }
+    if (sound) {
+      setChip("🔊 Tap this screen once to turn on ball call-outs", true);
+      ["pointerdown", "click", "keydown", "touchstart"].forEach(function (ev) {
+        document.addEventListener(ev, unlock);
+      });
+      if (synth && "onvoiceschanged" in synth) synth.onvoiceschanged = function () { voice = pickVoice(); };
+    }
+    function chime() {
+      if (!actx) return;
+      try {
+        var t = actx.currentTime;
+        [784, 1175].forEach(function (f, i) {
+          var o = actx.createOscillator(), g = actx.createGain(), s = t + i * 0.15;
+          o.type = "sine"; o.frequency.value = f;
+          g.gain.setValueAtTime(0.0001, s);
+          g.gain.exponentialRampToValueAtTime(0.5, s + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.0001, s + 0.16);
+          o.connect(g); g.connect(actx.destination); o.start(s); o.stop(s + 0.17);
+        });
+      } catch (e) {}
     }
     function announce(letter, n) {
-      if (!sound || !global.speechSynthesis) return;
+      if (!sound || !unlocked) return;
+      resumeAudio();
+      chime();
+      if (!synth) return;
       try {
+        voice = voice || pickVoice();
         var u = new SpeechSynthesisUtterance(letter + " " + n);
-        u.rate = 0.85;
-        u.onstart = function () { if (hint) hint.style.display = "none"; };
-        speechSynthesis.cancel();              // drop any queued call so they don't pile up
-        speechSynthesis.speak(u);
+        if (voice) { u.voice = voice; u.lang = voice.lang || "en-US"; } else { u.lang = "en-US"; }
+        u.rate = 0.9; u.volume = 1;
+        synth.cancel();                        // drop any queued call so they don't pile up
+        setTimeout(function () { try { synth.speak(u); } catch (e) {} }, 220); // let the chime ring first
       } catch (e) {}
     }
 
