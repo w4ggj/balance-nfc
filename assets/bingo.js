@@ -276,26 +276,42 @@
     // The store TVs run Fully Kiosk with media autoplay on, so the board plays
     // pre-rendered voice clips through an <audio> element (like the signage
     // video player) — no tap and no device voice needed. ?sound=0 silences it.
+    // Fully Kiosk autoplays with no gesture; a plain browser (the mini-PC TV)
+    // blocks audio until one click — Chrome's per-site "Sound: Allow" does NOT
+    // grant autoplay. So: if autoplay isn't allowed, show a big click-to-enable
+    // banner; any click/key also unlocks. The kiosk TV never shows the banner.
     var sound = new URLSearchParams(location.search).get("sound") !== "0";
     var A = createCaller();
-    var hintEl = null;
-    function hint(show) {
-      if (show && !hintEl) { hintEl = el("div", "bgb-audiohint", "🔊 Click this screen once to turn on sound"); (document.body || root).appendChild(hintEl); }
-      if (hintEl) hintEl.style.display = show ? "" : "none";
+    var enabled = false, banner = null;
+    function showBanner(on) {
+      if (on && !banner) {
+        banner = el("div", "bgb-sound-cta", "🔊 Click here once to turn on bingo call-outs");
+        banner.addEventListener("click", enable);
+        (document.body || root).appendChild(banner);
+      }
+      if (banner) banner.style.display = on ? "" : "none";
+    }
+    function enable() {
+      if (enabled) return; enabled = true;
+      A.confirm();                 // plays "Sound on" inside the gesture → unlocks audio
+      showBanner(false);
+    }
+    function autoplayAllowed() {
+      try { if (navigator.getAutoplayPolicy) return navigator.getAutoplayPolicy("mediaelement") === "allowed"; } catch (e) {}
+      return null;                 // unknown (older browser)
     }
     if (sound) {
       A.preload();
-      // Fully Kiosk autoplays with no gesture, so its TV never needs this. A
-      // plain browser (e.g. a mini-PC on the other TV) blocks autoplay until
-      // one click — prime the audio on the first gesture of any kind.
-      var primed = false;
-      var prime = function () { if (primed) return; primed = true; A.confirm(); hint(false); };
-      ["pointerdown", "click", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, prime, { once: true }); });
+      ["pointerdown", "click", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, enable, { once: true }); });
+      var ap = autoplayAllowed();
+      if (ap === false) showBanner(true);                 // definitely blocked → prompt a click
+      else if (ap === null) { var pr = A.confirm(); if (pr && pr.then) pr.then(function (ok) { if (ok === false) showBanner(true); }); } // probe
+      // ap === true → kiosk autoplay works; stay quiet
     }
     function announce(letter, n) {
       if (!sound) return;
       var p = A.call(n);
-      if (p && p.then) p.then(function (ok) { if (ok === false) hint(true); }); // autoplay blocked → ask for one click
+      if (p && p.then) p.then(function (ok) { if (ok === false) showBanner(true); }); // blocked → prompt a click
     }
 
     function draw(b) {

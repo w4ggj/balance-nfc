@@ -112,3 +112,14 @@ body.bingo { margin: 0; background: var(--bg-bingo); color: var(--text-bingo);
   background: rgba(0,0,0,.62); color: #fff; font-size: 1.9vh; font-weight: 600;
   padding: 1vh 2.2vh; border-radius: 999px; border: 1px solid rgba(255,255,255,.28);
 }
+
+/* Big click-to-enable banner, shown only when the browser blocks autoplay
+   (a plain-browser TV). Clicking anywhere unlocks sound for the session. */
+.bgb-sound-cta {
+  position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%); z-index: 9000;
+  display: flex; align-items: center; gap: 1vh; cursor: pointer;
+  background: var(--gold-bingo); color: #1a1500; font-size: 2.6vh; font-weight: 800;
+  padding: 1.6vh 3vh; border-radius: 1.4vh; box-shadow: 0 1vh 3vh rgba(0,0,0,.5);
+  animation: bgcta 1.4s ease-in-out infinite;
+}
+@keyframes bgcta { 0%,100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.04); } }
