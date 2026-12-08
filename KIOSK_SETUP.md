@@ -420,8 +420,19 @@ chromium-browser --kiosk --noerrdialogs --disable-infobars \
   --no-first-run --check-for-update-interval=31536000 \
   --disable-dev-shm-usage --disk-cache-dir=/tmp/chromium-cache \
   --disable-pinch --overscroll-history-navigation=0 \
+  --autoplay-policy=no-user-gesture-required \
   'https://nfc.balancegamingfl.com/signage.html?screen=main' &
 ```
+
+> **`--autoplay-policy=no-user-gesture-required` is required for the bingo
+> call-outs to speak.** A kiosk TV has no one to click it, and Chromium
+> otherwise blocks a page from playing audio on its own. With this flag the
+> bingo board plays sound automatically. If an existing box is silent during
+> bingo, add this one flag to wherever that box launches chromium/chrome — the
+> `~/.config/openbox/autostart` line on a Pi, or the Chrome/Chromium shortcut,
+> `.desktop` autostart entry, or launch script on a Linux PC — then relaunch
+> the browser (or reboot). Verify with `chrome://media-engagement` or just by
+> calling a ball.
 
 `Ctrl+X` → `Y` → Enter.
 

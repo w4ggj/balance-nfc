@@ -1725,6 +1725,7 @@
     bingoOvFrame = document.createElement("iframe");
     bingoOvFrame.setAttribute("scrolling", "no");
     bingoOvFrame.setAttribute("title", "Bingo board");
+    bingoOvFrame.setAttribute("allow", "autoplay");   // let the board's call-out audio autoplay inside the overlay
     bingoOvFrame.style.cssText = "width:100%;height:100%;border:0;display:block;";
     bingoOvEl.appendChild(bingoOvFrame);
     document.body.appendChild(bingoOvEl);
