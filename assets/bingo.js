@@ -86,8 +86,16 @@
     function audio() {
       if (!a) {
         a = document.createElement("audio");
-        a.setAttribute("playsinline", ""); a.preload = "auto";
-        a.style.display = "none";
+        // Mirror the signage video element: Fully Kiosk honors autoplay for
+        // media elements set up this way, and WebViews need play() retried on
+        // canplay/loadedmetadata because a bare play() right after a src swap
+        // fires before the clip has loaded and is silently dropped.
+        a.autoplay = true; a.preload = "auto";
+        a.setAttribute("playsinline", ""); a.setAttribute("webkit-playsinline", "");
+        a.style.cssText = "position:absolute;width:0;height:0;opacity:0;pointer-events:none;";
+        var kick = function () { try { var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} };
+        a.addEventListener("canplay", kick);
+        a.addEventListener("loadedmetadata", kick);
         (document.body || document.documentElement).appendChild(a);
       }
       return a;
@@ -95,8 +103,9 @@
     function play(file) {
       try {
         var el = audio();
+        el.muted = false;
         el.src = "assets/bingo-audio/" + file + ".mp3";
-        el.currentTime = 0;
+        try { el.load(); } catch (e) {}          // reset + load the new clip, then play on canplay
         var p = el.play();
         if (p && p.then) return p.then(function () { ready = true; }).catch(function () { return false; });
       } catch (e) {}
