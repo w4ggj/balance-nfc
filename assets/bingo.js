@@ -76,36 +76,33 @@
   }
 
   // ---- shared audio: spoken ball call-outs -----------------------------
-  // The store TVs run Fully Kiosk with media autoplay on (same as the signage
-  // video player), and WebView/TVs usually have no speech-synthesis voice —
-  // so instead of Web Speech we play pre-rendered clips through an <audio>
-  // element, exactly like a <video>. That needs NO tap and no device voice.
-  // Clips live at assets/bingo-audio/<n>.mp3 (1..75) + on.mp3 ("Sound on").
+  // The TVs play signage VIDEO with sound (the one media path proven to work on
+  // those boxes), but had no sound for the bingo board. So we play the call-out
+  // clips through a hidden <video> element set up EXACTLY like the signage video
+  // player (buildFile): same element, autoplay, playsinline, load()+play() with
+  // a canplay/loadedmetadata retry. Clips are tiny H.264+AAC .mp4 files, same
+  // codecs as the signage videos. assets/bingo-audio/<n>.mp4 (1..75) + on.mp4.
   function createCaller() {
-    var a = null, ready = false;
-    function audio() {
-      if (!a) {
-        a = document.createElement("audio");
-        // Mirror the signage video element: Fully Kiosk honors autoplay for
-        // media elements set up this way, and WebViews need play() retried on
-        // canplay/loadedmetadata because a bare play() right after a src swap
-        // fires before the clip has loaded and is silently dropped.
-        a.autoplay = true; a.preload = "auto";
-        a.setAttribute("playsinline", ""); a.setAttribute("webkit-playsinline", "");
-        a.style.cssText = "position:absolute;width:0;height:0;opacity:0;pointer-events:none;";
-        var kick = function () { try { var p = a.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} };
-        a.addEventListener("canplay", kick);
-        a.addEventListener("loadedmetadata", kick);
-        (document.body || document.documentElement).appendChild(a);
+    var v = null, ready = false;
+    function media() {
+      if (!v) {
+        v = document.createElement("video");
+        v.autoplay = true; v.preload = "auto"; v.controls = false; v.loop = false; v.muted = false;
+        v.setAttribute("playsinline", ""); v.setAttribute("webkit-playsinline", "");
+        v.style.cssText = "position:absolute;left:-9999px;width:2px;height:2px;opacity:0;pointer-events:none;";
+        var kick = function () { try { var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} };
+        v.addEventListener("canplay", kick);          // WebView drops a play() issued before the clip loads
+        v.addEventListener("loadedmetadata", kick);
+        (document.body || document.documentElement).appendChild(v);
       }
-      return a;
+      return v;
     }
     function play(file) {
       try {
-        var el = audio();
+        var el = media();
         el.muted = false;
-        el.src = "assets/bingo-audio/" + file + ".mp3";
-        try { el.load(); } catch (e) {}          // reset + load the new clip, then play on canplay
+        el.src = "assets/bingo-audio/" + file + ".mp4";
+        try { el.load(); } catch (e) {}
         var p = el.play();
         if (p && p.then) return p.then(function () { ready = true; }).catch(function () { return false; });
       } catch (e) {}
@@ -114,7 +111,7 @@
     return {
       call: function (n) { return play(n); },     // speak ball n
       confirm: function () { return play("on"); }, // "Sound on"
-      preload: function () { audio(); },
+      preload: function () { media(); },
       isReady: function () { return ready; }
     };
   }
