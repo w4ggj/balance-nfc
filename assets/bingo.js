@@ -207,11 +207,42 @@
   // ---- TV board (bingo-board.html) -------------------------------------
   function initBoard() {
     var root = document.getElementById("bgBoard");
-    var lastSig = null;
+    var lastSig = null, lastBallKey = null, firstBall = true;
+
+    // Spoken ball call-outs. Browsers gate audio until a user gesture, so show a
+    // one-time "tap to enable" pill (also primed by any key/click/touch); a ball
+    // that actually speaks hides it. ?sound=0 turns call-outs off for a screen.
+    var sound = new URLSearchParams(location.search).get("sound") !== "0";
+    var hint = null;
+    if (sound && global.speechSynthesis) {
+      hint = el("div", "bgb-audiohint", "🔊 Tap to enable ball call-outs");
+      document.body.appendChild(hint);
+      var prime = function () { try { var u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch (e) {} if (hint) hint.style.display = "none"; };
+      ["click", "keydown", "touchstart"].forEach(function (ev) { document.addEventListener(ev, prime, { once: true }); });
+    }
+    function announce(letter, n) {
+      if (!sound || !global.speechSynthesis) return;
+      try {
+        var u = new SpeechSynthesisUtterance(letter + " " + n);
+        u.rate = 0.85;
+        u.onstart = function () { if (hint) hint.style.display = "none"; };
+        speechSynthesis.cancel();              // drop any queued call so they don't pile up
+        speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
     function draw(b) {
       b = b || {};
       var sig = JSON.stringify([b.round, b.current, b.called, b.players]);
       if (sig === lastSig) return; lastSig = sig;
+
+      // Announce a newly-drawn ball. Skip the first render after a page load and
+      // the new-round/reset clear, so a reload doesn't call out the last ball.
+      var ballKey = b.current ? (b.round + ":" + b.current.n + ":" + (b.current.ts || "")) : null;
+      if (firstBall) { lastBallKey = ballKey; firstBall = false; }
+      else if (ballKey && ballKey !== lastBallKey) { announce(b.current.letter, b.current.n); lastBallKey = ballKey; }
+      else { lastBallKey = ballKey; }
+
       root.innerHTML = "";
 
       // LEFT 1/3 — players + win tallies
