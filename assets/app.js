@@ -28,7 +28,7 @@
 
   // "tournament" is a special landing (Swiss tournament) that behaves like an
   // event for routing purposes — active="tournament" forwards to tournament.html.
-  var EVENTS = ["pokemon", "onepiece", "riftbound", "mtg", "tournament"];
+  var EVENTS = ["pokemon", "onepiece", "riftbound", "mtg", "tournament", "bingo"];
 
   // "commander-league" is a special landing whose page name doesn't match the
   // value (forwards to commander.html, not commander-league.html), so it's kept
@@ -42,6 +42,7 @@
     riftbound:          "Riftbound",
     mtg:                "Magic: The Gathering",
     tournament:         "Tournament",
+    bingo:              "Bingo",
     "commander-league": "Commander League"
   };
 
@@ -52,6 +53,7 @@
     riftbound:          "#17c0d6",
     mtg:                "#a07bff",
     tournament:         "#34d399",
+    bingo:              "#f5c518",
     "commander-league": "#e0902a"
   };
 

@@ -1714,6 +1714,35 @@
     }).catch(function () {});
   }
 
+  // ---- Bingo overlay ---------------------------------------------------
+  // When the bingo host flips "Show board on main TV" (bingo/show === true),
+  // overlay the full-screen bingo board. Off → back to normal signage.
+  var bingoOvEl = null, bingoOvFrame = null, bingoOvSrc = "", bingoCb = String(Date.now());
+  function ensureBingoOverlay() {
+    if (bingoOvEl) return;
+    bingoOvEl = document.createElement("div");
+    bingoOvEl.style.cssText = "position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;background:#0b0d10;display:none;z-index:9650;";
+    bingoOvFrame = document.createElement("iframe");
+    bingoOvFrame.setAttribute("scrolling", "no");
+    bingoOvFrame.setAttribute("title", "Bingo board");
+    bingoOvFrame.style.cssText = "width:100%;height:100%;border:0;display:block;";
+    bingoOvEl.appendChild(bingoOvFrame);
+    document.body.appendChild(bingoOvEl);
+  }
+  function loadBingoOverlay() {
+    if (!global.BGF) return;
+    BGF.fbGet("bingo/show").then(function (on) {
+      ensureBingoOverlay();
+      if (on === true) {
+        var src = "bingo-board.html?t=" + bingoCb;
+        bingoOvEl.style.display = "block";
+        if (src !== bingoOvSrc) { bingoOvSrc = src; bingoOvFrame.src = src; }
+      } else if (bingoOvSrc) {
+        bingoOvSrc = ""; bingoOvFrame.src = "about:blank"; bingoOvEl.style.display = "none";
+      }
+    }).catch(function () {});
+  }
+
   // ---- Game-event overlay (Magic / One Piece / Riftbound) --------------
   // "Live event on TV" should put these games on the big board like Pokémon.
   // When the Balance Live Standings extension is pushing a LIVE board for the
@@ -1790,6 +1819,8 @@
       loadTourneyOverlay(); setInterval(loadTourneyOverlay, 5000);
       // Live trivia: overlay the trivia board when the host turns it on.
       loadTriviaOverlay(); setInterval(loadTriviaOverlay, 5000);
+      // Bingo: overlay the bingo board when the host turns it on.
+      loadBingoOverlay(); setInterval(loadBingoOverlay, 4000);
       // Game events (Magic / One Piece / Riftbound): full-screen "tonight's event".
       loadGameOverlay(); setInterval(loadGameOverlay, 5000);
     }
