@@ -25,8 +25,8 @@
     <p class="footer-note">TV board: <code>bingo-board.html</code> · Player sign-up QR: <code>bingo.html</code><br><b>Balance Martial Arts &amp; Gaming</b></p>
     <p class="credit">Designed by <a href="https://tavaone.com" target="_blank" rel="noopener">Tava One LLC</a></p>
   </main>
-  <script src="assets/app.js"></script>
-  <script src="assets/bingo.js"></script>
+  <script>document.write('<script src="assets/app.js?t=' + Date.now() + '"><\/script>');</script>
+  <script>document.write('<script src="assets/bingo.js?t=' + Date.now() + '"><\/script>');</script>
   <script>BGFBINGO.initAdmin();</script>
 </body>
 </html>
