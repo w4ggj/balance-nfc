@@ -74,13 +74,17 @@ body.bingo { margin: 0; background: var(--bg-bingo); color: var(--text-bingo);
 .bgb-round { font-size: 2.4vh; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted-bingo); }
 .bgb-ball { position: relative; width: 26vh; height: 26vh; border-radius: 50%; margin: 1.2vh 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: radial-gradient(circle at 38% 32%, #fff 0 6%, var(--bc, #333) 60%);
-  box-shadow: 0 0 0 .7vh rgba(255,255,255,.1), 0 1.2vh 3vh rgba(0,0,0,.5); }
+  background: radial-gradient(circle at 32% 24%, rgba(255,255,255,.5) 0 1%, var(--bc, #333) 34%);
+  box-shadow: inset 0 -1.2vh 2.4vh rgba(0,0,0,.35), 0 0 0 .7vh rgba(255,255,255,.1), 0 1.2vh 3vh rgba(0,0,0,.5); }
 .bgb-ball.live { animation: bgpop .4s ease; }
 @keyframes bgpop { from { transform: scale(.7); } to { transform: scale(1); } }
 .bgb-ball.empty { background: #1a1d25; box-shadow: none; border: 2px dashed var(--line-bingo); }
-.bgb-ball-l { font-size: 6vh; font-weight: 900; color: #fff; line-height: 1; text-shadow: 0 2px 6px rgba(0,0,0,.4); }
-.bgb-ball-n { font-size: 13vh; font-weight: 900; color: #fff; line-height: .9; text-shadow: 0 3px 10px rgba(0,0,0,.45); }
+.bgb-ball-l { font-size: 6.4vh; font-weight: 900; color: #fff; line-height: 1; letter-spacing: .02em;
+  -webkit-text-stroke: .35vh rgba(0,0,0,.4); paint-order: stroke fill;
+  text-shadow: 0 .3vh .7vh rgba(0,0,0,.6), 0 0 .3vh rgba(0,0,0,.5); }
+.bgb-ball-n { font-size: 14vh; font-weight: 900; color: #fff; line-height: .9;
+  -webkit-text-stroke: .5vh rgba(0,0,0,.4); paint-order: stroke fill;
+  text-shadow: 0 .4vh 1vh rgba(0,0,0,.6), 0 0 .4vh rgba(0,0,0,.5); }
 .bgb-ball-wait { color: var(--muted-bingo); font-size: 2.2vh; text-align: center; padding: 0 2vh; }
 .bgb-count { font-size: 2.2vh; color: var(--muted-bingo); font-weight: 600; }
 
@@ -100,4 +104,11 @@ body.bingo { margin: 0; background: var(--bg-bingo); color: var(--text-bingo);
   .bgb-wrap { flex-direction: column; height: auto; }
   .bgb-left, .bgb-right { flex: 1 1 auto; max-width: 100%; border-right: none; }
   .bgb-cell { font-size: 14px; } .bgb-ball { width: 160px; height: 160px; } .bgb-ball-n { font-size: 72px; }
+}
+
+/* "Tap to enable ball call-outs" pill (board audio unlock) */
+.bgb-audiohint {
+  position: fixed; left: 50%; bottom: 2vh; transform: translateX(-50%); z-index: 50;
+  background: rgba(0,0,0,.62); color: #fff; font-size: 1.9vh; font-weight: 600;
+  padding: 1vh 2.2vh; border-radius: 999px; border: 1px solid rgba(255,255,255,.28);
 }
