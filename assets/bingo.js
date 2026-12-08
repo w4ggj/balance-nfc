@@ -75,62 +75,38 @@
     });
   }
 
-  // ---- shared audio: chime + spoken ball call-out ----------------------
-  // Browsers block audio until the page gets a user gesture, so call arm()
-  // from inside a click/tap. Each ball plays a Web Audio chime (works on
-  // almost any browser, even TVs with no voices) then speaks the ball via
-  // speech synthesis (needs an installed voice). resume() every time so
-  // kiosk tab-suspension doesn't mute it.
-  function createAnnouncer() {
-    var actx = null, voice = null, armed = false;
-    var synth = global.speechSynthesis || null;
-    function pickVoice() {
-      if (!synth || !synth.getVoices) return null;
-      var vs = synth.getVoices() || []; if (!vs.length) return null;
-      var en = vs.filter(function (v) { return /^en[-_]?/i.test(v.lang || ""); });
-      return en[0] || vs[0];
+  // ---- shared audio: spoken ball call-outs -----------------------------
+  // The store TVs run Fully Kiosk with media autoplay on (same as the signage
+  // video player), and WebView/TVs usually have no speech-synthesis voice —
+  // so instead of Web Speech we play pre-rendered clips through an <audio>
+  // element, exactly like a <video>. That needs NO tap and no device voice.
+  // Clips live at assets/bingo-audio/<n>.mp3 (1..75) + on.mp3 ("Sound on").
+  function createCaller() {
+    var a = null, ready = false;
+    function audio() {
+      if (!a) {
+        a = document.createElement("audio");
+        a.setAttribute("playsinline", ""); a.preload = "auto";
+        a.style.display = "none";
+        (document.body || document.documentElement).appendChild(a);
+      }
+      return a;
     }
-    function resume() {
-      try { if (actx && actx.state === "suspended") actx.resume(); } catch (e) {}
-      try { if (synth) synth.resume(); } catch (e) {}
-    }
-    function arm() {                       // call inside a user gesture
-      resume();
-      if (!armed) { armed = true; try { actx = actx || new (global.AudioContext || global.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); } catch (e) {} }
-      voice = voice || pickVoice();
-    }
-    function chime() {
-      if (!actx) return;
+    function play(file) {
       try {
-        var t = actx.currentTime;
-        [784, 1175].forEach(function (f, i) {
-          var o = actx.createOscillator(), g = actx.createGain(), s = t + i * 0.15;
-          o.type = "sine"; o.frequency.value = f;
-          g.gain.setValueAtTime(0.0001, s);
-          g.gain.exponentialRampToValueAtTime(0.5, s + 0.02);
-          g.gain.exponentialRampToValueAtTime(0.0001, s + 0.16);
-          o.connect(g); g.connect(actx.destination); o.start(s); o.stop(s + 0.17);
-        });
+        var el = audio();
+        el.src = "assets/bingo-audio/" + file + ".mp3";
+        el.currentTime = 0;
+        var p = el.play();
+        if (p && p.then) return p.then(function () { ready = true; }).catch(function () { return false; });
       } catch (e) {}
+      return null;
     }
-    function say(text) {
-      resume(); chime();
-      if (!synth) return;
-      try {
-        voice = voice || pickVoice();
-        var u = new SpeechSynthesisUtterance(text);
-        if (voice) { u.voice = voice; u.lang = voice.lang || "en-US"; } else u.lang = "en-US";
-        u.rate = 0.9; u.volume = 1;
-        synth.cancel();
-        setTimeout(function () { try { synth.speak(u); } catch (e) {} }, 220); // let the chime ring first
-      } catch (e) {}
-    }
-    if (synth && "onvoiceschanged" in synth) synth.onvoiceschanged = function () { voice = pickVoice(); };
     return {
-      arm: arm, say: say,
-      isArmed: function () { return armed; },
-      hasVoice: function () { return !!(synth && (voice || pickVoice() || ((synth.getVoices && synth.getVoices()) || []).length)); },
-      canAudio: function () { return !!actx; }
+      call: function (n) { return play(n); },     // speak ball n
+      confirm: function () { return play("on"); }, // "Sound on"
+      preload: function () { audio(); },
+      isReady: function () { return ready; }
     };
   }
 
@@ -152,7 +128,7 @@
 
     // ball call-outs on THIS device (the host's phone/tablet reliably has a
     // voice, and tapping "Call next ball" is the gesture that unlocks audio)
-    var A = createAnnouncer();
+    var A = createCaller();
     var sndOn = true; try { sndOn = localStorage.getItem("bgSound") !== "0"; } catch (e) {}
     function sndLabel() { return sndOn ? "🔊 Calling balls aloud" : "🔇 Call-outs off"; }
 
@@ -161,7 +137,7 @@
     sndBtn.addEventListener("click", function () {
       sndOn = !sndOn; try { localStorage.setItem("bgSound", sndOn ? "1" : "0"); } catch (e) {}
       sndBtn.textContent = sndLabel();
-      if (sndOn) { A.arm(); A.say("Sound on"); }
+      if (sndOn) A.confirm();                 // "Sound on" — also unlocks audio on this tap
     });
     var undoBtn = el("button", "btn ghost sm", "Undo last ball");
     var roundBtn = el("button", "btn ghost sm", "New round");
@@ -183,7 +159,7 @@
     function load() { return BGF.fbGet("bingo"); }
     var busy = false;
     callBtn.addEventListener("click", function () {
-      if (sndOn) A.arm();                      // unlock audio on this gesture
+      if (sndOn) A.preload();                  // ensure the <audio> exists on this gesture
       if (busy) return; busy = true; callBtn.disabled = true;
       load().then(function (b) {
         var next = pickNext(b && b.called);
@@ -239,7 +215,7 @@
       // speak a newly-drawn ball (skip first render + new-round/reset clear)
       var ballKey = b.current ? (b.round + ":" + b.current.n + ":" + (b.current.ts || "")) : null;
       if (firstBall) { lastBallKey = ballKey; firstBall = false; }
-      else if (ballKey && ballKey !== lastBallKey) { if (sndOn && A.isArmed()) A.say(b.current.letter + " " + b.current.n); lastBallKey = ballKey; }
+      else if (ballKey && ballKey !== lastBallKey) { if (sndOn) A.call(b.current.n); lastBallKey = ballKey; }
       else { lastBallKey = ballKey; }
 
       roundLbl.textContent = "Round " + (b.round || 1);
@@ -288,41 +264,13 @@
     var lastSig = null, lastBallKey = null, firstBall = true;
 
     // ---- Ball call-outs -------------------------------------------------
-    // Browsers block audio until the screen gets a user gesture, so we show a
-    // status chip and arm EVERY tap/click/key/remote press to unlock. Two cues
-    // play per ball: a short chime via Web Audio (works on almost any browser,
-    // incl. TVs with no TTS) and a spoken "I 25" via speech synthesis (needs a
-    // voice installed, which many smart-TV / streaming-stick browsers lack).
-    // The chip reports what the screen can actually do. ?sound=0 silences it.
+    // The store TVs run Fully Kiosk with media autoplay on, so the board plays
+    // pre-rendered voice clips through an <audio> element (like the signage
+    // video player) — no tap and no device voice needed. ?sound=0 silences it.
     var sound = new URLSearchParams(location.search).get("sound") !== "0";
-    var A = createAnnouncer();
-    var chip = null;
-    function setChip(txt, keep) {
-      if (!chip) { chip = el("div", "bgb-audiohint"); document.body.appendChild(chip); }
-      chip.textContent = txt; chip.style.display = "";
-      clearTimeout(chip._t);
-      if (!keep) chip._t = setTimeout(function () { if (chip) chip.style.display = "none"; }, 4000);
-    }
-    function unlock() {
-      var first = !A.isArmed();
-      A.arm();
-      if (first && sound) A.say("Sound on");
-      setTimeout(function () {                // report what this screen can do
-        if (A.hasVoice()) setChip("🔊 Sound on — balls will be called out", false);
-        else if (A.canAudio()) setChip("🔉 Sound on (chime only — this screen has no voice)", true);
-        else setChip("⚠️ This screen can’t play sound — try a laptop or mini-PC", true);
-      }, 700);
-    }
-    if (sound) {
-      setChip("🔊 Tap this screen once to turn on ball call-outs", true);
-      ["pointerdown", "click", "keydown", "touchstart"].forEach(function (ev) {
-        document.addEventListener(ev, unlock);
-      });
-    }
-    function announce(letter, n) {
-      if (!sound || !A.isArmed()) return;
-      A.say(letter + " " + n);
-    }
+    var A = createCaller();
+    if (sound) A.preload();
+    function announce(letter, n) { if (sound) A.call(n); }
 
     function draw(b) {
       b = b || {};
