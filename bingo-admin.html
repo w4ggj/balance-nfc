@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Bingo host (staff) — Balance Gaming FL</title>
+  <meta name="theme-color" content="#0e0f13" />
+  <meta name="robots" content="noindex" />
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="stylesheet" href="assets/brand.css" />
+  <script>document.write('<link rel="stylesheet" href="assets/bingo.css?t=' + Date.now() + '">');</script>
+</head>
+<body data-game="bingo">
+  <main class="wrap">
+    <header class="header">
+      <h1 class="brand">Bingo Host</h1>
+      <img class="logo sm" src="assets/logo.png" alt="Balance Gaming FL" width="120" height="120" />
+    </header>
+    <section class="event-hero">
+      <span class="event-kicker"><span class="dot"></span> Staff</span>
+      <h2 class="event-title">Call the balls</h2>
+      <p class="event-sub">Draw balls, track winners, run the rounds.</p>
+    </section>
+    <section id="bgAdmin" class="event-body"></section>
+    <p class="footer-note">TV board: <code>bingo-board.html</code> · Player sign-up QR: <code>bingo.html</code><br><b>Balance Martial Arts &amp; Gaming</b></p>
+    <p class="credit">Designed by <a href="https://tavaone.com" target="_blank" rel="noopener">Tava One LLC</a></p>
+  </main>
+  <script src="assets/app.js"></script>
+  <script src="assets/bingo.js"></script>
+  <script>BGFBINGO.initAdmin();</script>
+</body>
+</html>
