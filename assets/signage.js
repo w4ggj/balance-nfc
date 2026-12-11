@@ -275,7 +275,9 @@
     Promise.all([BGF.fbGet("display/board"), BGF.getConfig()]).then(function (r) {
       var boardOn = r[0] === true;
       var active = (r[1] && r[1].active) || "main";
-      var showLive = boardOn && active !== "main";
+      // Bingo isn't an event — it has no live "event card". Its full-screen
+      // board is drawn by loadBingoOverlay, so keep the right panel in showcase.
+      var showLive = boardOn && active !== "main" && active !== "bingo";
       var changed = (showLive !== rightLive) || (active !== rightActive);
       if (changed) rightView = 0;
       rightActive = active; rightLive = showLive;
@@ -1732,9 +1734,14 @@
   }
   function loadBingoOverlay() {
     if (!global.BGF) return;
-    BGF.fbGet("bingo/show").then(function (on) {
+    // Show the full-screen bingo board when the host flips "Show board on main
+    // TV" (bingo/show) OR whenever Bingo is the active mode (active === "bingo").
+    // Bingo isn't a marketed event, so turning it on should put the board up —
+    // not send the signage hunting for a "bingo event" (which shows "no events").
+    Promise.all([BGF.fbGet("bingo/show"), BGF.getConfig()]).then(function (r) {
+      var on = r[0] === true || ((r[1] && r[1].active) === "bingo");
       ensureBingoOverlay();
-      if (on === true) {
+      if (on) {
         var src = "bingo-board.html?t=" + bingoCb;
         bingoOvEl.style.display = "block";
         if (src !== bingoOvSrc) { bingoOvSrc = src; bingoOvFrame.src = src; }
