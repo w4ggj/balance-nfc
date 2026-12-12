@@ -434,7 +434,7 @@
   // (Joe, Nov 2026: big D&D groups play Wed/Thu, barely buy), Fri/Sat Magic, Sun One
   // Piece. An empty pool falls back to "all" at the call site.
   var NIGHT_GAMES = { 0: ["onepiece"], 1: ["pokemon"], 2: ["onepiece"], 3: ["dnd", "mtg"],
-    4: ["riftbound", "dnd"], 5: ["mtg"], 6: ["mtg"] };
+    4: ["riftbound", "dnd"], 5: ["mtg"], 6: ["mtg", "cyberpunk"] };   // Sat: Magic + Cyberpunk (Night City Brawl, 3pm)
   var nightTurn = 0;
   function shelfGameNow() {
     var list = NIGHT_GAMES[new Date().getDay()] || [];
@@ -450,7 +450,8 @@
   // -> star, trek; "... OP-18 Prerelease" -> op18). If nothing for the set is in
   // stock in Shopify yet, the slot falls back to the normal mix.
   var SET_STOP = { prerelease: 1, prereleases: 1, pre: 1, rift: 1, release: 1, event: 1, magic: 1, the: 1, gathering: 1,
-    mtg: 1, one: 1, piece: 1, card: 1, game: 1, pokemon: 1, tcg: 1, riftbound: 1, at: 1, balance: 1, gaming: 1, and: 1 };
+    mtg: 1, one: 1, piece: 1, card: 1, game: 1, pokemon: 1, tcg: 1, riftbound: 1, at: 1, balance: 1, gaming: 1, and: 1,
+    cyberpunk: 1, night: 1, city: 1, brawl: 1 };
   var prereleaseTurn = 0;
   function prereleaseFocus() {
     var now = new Date();
@@ -461,7 +462,7 @@
       if (!e || !/prerelease|pre-rift/i.test(e.name || "")) continue;
       if (String(e.start || "").slice(0, 10) !== today) continue;
       var g = String(e.game || "") + " " + String(e.name || "");
-      var game = /magic/i.test(g) ? "mtg" : /one piece/i.test(g) ? "onepiece" : /pok/i.test(g) ? "pokemon" : /riftbound/i.test(g) ? "riftbound" : null;
+      var game = /magic/i.test(g) ? "mtg" : /one piece/i.test(g) ? "onepiece" : /pok/i.test(g) ? "pokemon" : /riftbound/i.test(g) ? "riftbound" : /cyber/i.test(g) ? "cyberpunk" : null;
       if (!game) continue;
       var words = String(e.name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
         .split(/[^a-z0-9-]+/).map(function (w) { return w.replace(/-/g, ""); })
@@ -946,7 +947,7 @@
   // A game event is active but has no standings — show its next event card.
   function paintEventCard(right, active) {
     right.innerHTML = "";
-    var m = { pokemon: "pok", onepiece: "one piece", riftbound: "rift", mtg: "magic" }[active];
+    var m = { pokemon: "pok", onepiece: "one piece", riftbound: "rift", mtg: "magic", cyberpunk: "cyber" }[active];
     var match = null;
     for (var i = 0; i < lastEvents.length; i++) {
       var g = (lastEvents[i].game || "").toLowerCase();
@@ -994,8 +995,8 @@
     right.appendChild(box);
   }
   function qrTargetFor(active) {
-    if (["pokemon", "onepiece", "riftbound", "mtg"].indexOf(active) !== -1) {
-      var m = { pokemon: "pok", onepiece: "one piece", riftbound: "rift", mtg: "magic" }[active];
+    if (["pokemon", "onepiece", "riftbound", "mtg", "cyberpunk"].indexOf(active) !== -1) {
+      var m = { pokemon: "pok", onepiece: "one piece", riftbound: "rift", mtg: "magic", cyberpunk: "cyber" }[active];
       for (var i = 0; i < lastEvents.length; i++) {
         var g = (lastEvents[i].game || "").toLowerCase();
         if (m && g.indexOf(m) !== -1 && lastEvents[i].registerUrl) return lastEvents[i].registerUrl;
@@ -1757,8 +1758,8 @@
   // active game (tournaments/_live → x-<code>-…), overlay that live board
   // (board.html pinned to it). Otherwise show the game's "tonight's event"
   // splash (event-tv.html) so the screen still promotes the night.
-  var GAME_OV = { mtg: 1, onepiece: 1, riftbound: 1 };
-  var GAME_CODE = { mtg: "mtg", onepiece: "one", riftbound: "rft" };  // extension key prefixes
+  var GAME_OV = { mtg: 1, onepiece: 1, riftbound: 1, cyberpunk: 1 };
+  var GAME_CODE = { mtg: "mtg", onepiece: "one", riftbound: "rft", cyberpunk: "cyb" };  // extension key prefixes
   var GAME_LIVE_MS = 8 * 3600 * 1000;                                 // treat a pushed board as live for 8h
   var gameOvEl = null, gameOvFrame = null, gameOvSrc = "", gameCb = String(Date.now());
   function ensureGameOverlay() {

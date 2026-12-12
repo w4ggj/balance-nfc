@@ -28,7 +28,8 @@
     pokemon:   { label: "Pokémon TCG",         short: "Pokémon",  singles: SHOP + "/collections/all-pokemon-singles", eventsHandle: "pokemon-events",   app: null, deck: true },
     mtg:       { label: "Magic: The Gathering", short: "Magic",    singles: SHOP + "/collections/all-mtg-singles",     eventsHandle: "mtg-events",       app: { name: "Magic Companion", url: "https://magic.wizards.com/en/companion-app" }, deck: true },
     onepiece:  { label: "One Piece TCG",        short: "One Piece", singles: SHOP + "/collections/one-piece-singles-1", eventsHandle: "one-piece-events", app: { name: "Bandai TCG+", url: "https://www.bandai-tcg-plus.com/" }, deck: false, checkin: true },
-    riftbound: { label: "Riftbound",            short: "Riftbound", singles: null,                                      eventsHandle: "riftbound-events", app: null, deck: false }
+    riftbound: { label: "Riftbound",            short: "Riftbound", singles: null,                                      eventsHandle: "riftbound-events", app: null, deck: false },
+    cyberpunk: { label: "Cyberpunk TCG",        short: "Cyberpunk", singles: null,                                      eventsHandle: "cyberpunk-events", app: { name: "melee.gg", url: "https://melee.gg" }, deck: false }
   };
 
   function el(t, c, x) { var e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; }
