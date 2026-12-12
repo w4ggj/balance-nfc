@@ -27,7 +27,7 @@
   // in dice instead: two books, then a dice set.
   var POOL_ACC = { dnd: ["dice-sets"] };
   var GAME_LABEL = [
-    [/pokemon/i, "Pokémon"], [/one piece/i, "One Piece"], [/riftbound/i, "Riftbound"],
+    [/pokemon/i, "Pokémon"], [/one piece/i, "One Piece"], [/riftbound/i, "Riftbound"], [/cyberpunk/i, "Cyberpunk"],
     [/magic/i, "Magic: The Gathering"], [/weiss/i, "Weiss Schwarz"], [/digimon/i, "Digimon"],
     [/lorcana/i, "Lorcana"], [/flesh and blood/i, "Flesh and Blood"], [/yugioh|yu-gi-oh/i, "Yu-Gi-Oh!"],
     [/final fantasy/i, "Final Fantasy TCG"], [/d&d|dungeons/i, "Dungeons & Dragons"], [/\bdice\b/i, "Dice"],
