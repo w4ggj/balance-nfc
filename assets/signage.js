@@ -1762,6 +1762,8 @@
   var GAME_CODE = { mtg: "mtg", onepiece: "one", riftbound: "rft", cyberpunk: "cyb" };  // extension key prefixes
   var GAME_LIVE_MS = 8 * 3600 * 1000;                                 // treat a pushed board as live for 8h
   var gameOvEl = null, gameOvFrame = null, gameOvSrc = "", gameCb = String(Date.now());
+  // Rotation across concurrent events (active game + signage/tvRotate extras).
+  var gameOvRotList = [], gameOvRotIdx = 0, gameOvRotAt = 0, GAME_ROTATE_MS = 15000;
   function ensureGameOverlay() {
     if (gameOvEl) return;
     gameOvEl = document.createElement("div");
@@ -1775,25 +1777,48 @@
   }
   function showGameOv(src) { gameOvEl.style.display = "block"; if (src !== gameOvSrc) { gameOvSrc = src; gameOvFrame.src = src; } }
   function hideGameOv() { if (gameOvSrc) { gameOvSrc = ""; gameOvFrame.src = "about:blank"; gameOvEl.style.display = "none"; } }
+  // A game's board for the main TV: its live extension board wins, then its
+  // League Pass roster on its league night. Returns null when the game has
+  // nothing live right now (used to keep an "extra" out of the rotation until
+  // it actually starts).
+  function gameLiveOrLeagueUrl(g, live) {
+    var code = GAME_CODE[g];
+    var liveForGame = live && typeof live.key === "string" && code &&
+      live.key.indexOf("x-" + code + "-") === 0 && (Date.now() - (live.updatedMs || 0) < GAME_LIVE_MS);
+    if (liveForGame) return "board.html?t=" + encodeURIComponent(live.key);
+    if (leagueNight(g)) return "league-board.html?game=" + g + "&t=" + gameCb;
+    return null;
+  }
   function loadGameOverlay() {
     if (!global.BGF) return;
-    Promise.all([BGF.fbGet("display/board"), BGF.getConfig()]).then(function (r) {
+    Promise.all([BGF.fbGet("display/board"), BGF.getConfig(), BGF.fbGet("signage/tvRotate"), BGF.fbGet("tournaments/_live")]).then(function (r) {
       var on = r[0] === true;
       var active = (r[1] && r[1].active) || "main";
+      var extras = Array.isArray(r[2]) ? r[2] : [];
+      var live = r[3];
       ensureGameOverlay();
-      if (!(on && GAME_OV[active])) { hideGameOv(); return; }
-      // On a League Pass night (One Piece Tuesdays) the splash is the League
-      // Pass roster + check-in QR; a live extension board still wins.
-      var splash = leagueNight(active)
-        ? "league-board.html?game=" + active + "&t=" + gameCb
-        : "event-tv.html?game=" + active + "&t=" + gameCb;
-      BGF.fbGet("tournaments/_live").then(function (live) {
-        var code = GAME_CODE[active];
-        var liveForGame = live && typeof live.key === "string" &&
-          live.key.indexOf("x-" + code + "-") === 0 &&
-          (Date.now() - (live.updatedMs || 0) < GAME_LIVE_MS);
-        showGameOv(liveForGame ? ("board.html?t=" + encodeURIComponent(live.key)) : splash);
-      }).catch(function () { showGameOv(splash); });
+      if (!on) { hideGameOv(); gameOvRotList = []; return; }
+      // Build the ordered, de-duplicated list of boards to show. Only GAME_OV
+      // games use this overlay (Pokémon has its own). The active game always
+      // shows (its event splash when nothing is live/league); an extra only
+      // rotates in while it's actually live or on its league night.
+      var urls = [], seen = {};
+      [active].concat(extras).forEach(function (g) {
+        if (!g || g === "main" || !GAME_OV[g]) return;
+        var url = gameLiveOrLeagueUrl(g, live);
+        if (!url && g === active) url = "event-tv.html?game=" + g + "&t=" + gameCb;
+        if (url && !seen[url]) { seen[url] = 1; urls.push(url); }
+      });
+      if (!urls.length) { hideGameOv(); gameOvRotList = []; return; }
+      // Set changed → show the first board now and (re)start the rotation clock.
+      if (urls.join("|") !== gameOvRotList.join("|")) {
+        gameOvRotList = urls; gameOvRotIdx = 0; gameOvRotAt = Date.now(); showGameOv(urls[0]); return;
+      }
+      if (urls.length === 1) { showGameOv(urls[0]); return; }
+      if (Date.now() - gameOvRotAt >= GAME_ROTATE_MS) {       // flip to the next event
+        gameOvRotIdx = (gameOvRotIdx + 1) % urls.length; gameOvRotAt = Date.now();
+      }
+      showGameOv(urls[gameOvRotIdx]);
     }).catch(function () {});
   }
 

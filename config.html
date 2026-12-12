@@ -203,6 +203,15 @@
       <a class="btn ghost" href="overlay.html" target="_blank" rel="noopener">Open the DakBoard overlay page ↗</a>
     </div>
 
+    <div class="sys-card" style="margin-top:14px">
+      <div class="sys-head"><span class="sys-title">Also rotate on the big TV <small>a 2nd event alongside the active game</small></span></div>
+      <p class="hint" style="margin:10px 0 12px">Tick another game to rotate its board with the active game on the main TV (e.g. Magic league + a Cyberpunk Brawl) — the screen flips between them every ~15 seconds. It only rotates in while that game actually has a <b>live board</b> or it's that game's <b>league night</b>; otherwise the TV just shows the active game as usual.</p>
+      <label class="sg-check"><input type="checkbox" class="tv-extra" value="mtg" /> Magic</label>
+      <label class="sg-check"><input type="checkbox" class="tv-extra" value="onepiece" /> One Piece</label>
+      <label class="sg-check"><input type="checkbox" class="tv-extra" value="riftbound" /> Riftbound</label>
+      <label class="sg-check"><input type="checkbox" class="tv-extra" value="cyberpunk" /> Cyberpunk</label>
+    </div>
+
     </section>
     <section class="cfg-group">
     <p class="section-label">Board &amp; signage</p>
@@ -355,5 +364,23 @@
 
   <script src="assets/app.js"></script>
   <script>BGF.initConfig(); BGF.initBigScreen(); BGF.initSignage();</script>
+  <script>
+    // "Also rotate on the big TV" — the games to rotate with the active one on
+    // the main signage TV. Stored at signage/tvRotate (array of game keys).
+    (function () {
+      var boxes = Array.prototype.slice.call(document.querySelectorAll(".tv-extra"));
+      if (!boxes.length || !window.BGF || !BGF.fbGet) return;
+      BGF.fbGet("signage/tvRotate").then(function (list) {
+        list = Array.isArray(list) ? list : [];
+        boxes.forEach(function (b) { b.checked = list.indexOf(b.value) >= 0; });
+      }).catch(function () {});
+      boxes.forEach(function (b) {
+        b.addEventListener("change", function () {
+          var sel = boxes.filter(function (x) { return x.checked; }).map(function (x) { return x.value; });
+          BGF.fbSet("signage/tvRotate", sel.length ? sel : null).catch(function () {});
+        });
+      });
+    })();
+  </script>
 </body>
 </html>
