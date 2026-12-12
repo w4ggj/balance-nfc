@@ -176,13 +176,14 @@
   }
 
   // Game for the live board from the tournament key it resolved:
-  // TOM ids (MM-DD-n) are Pokémon; extension keys are x-one / x-rft / x-mtg.
+  // TOM ids (MM-DD-n) are Pokémon; extension keys are x-one / x-rft / x-mtg / x-cyb.
   function gameFromKey(key) {
     key = String(key || "");
     if (POOLS[key]) return key;   // a plain game name (League Pass TV passes "pokemon" / "onepiece")
     if (/x-one-/.test(key)) return "onepiece";
     if (/x-rft-/.test(key)) return "riftbound";
     if (/x-mtg-/.test(key)) return "mtg";
+    if (/x-cyb-/.test(key)) return "cyberpunk";
     if (/\d{2}-\d{2}-\d+$/.test(key)) return "pokemon";
     return "all";
   }
