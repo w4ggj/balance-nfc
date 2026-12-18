@@ -1646,6 +1646,7 @@
     Promise.all([BGF.fbGet("display/board"), BGF.getConfig()]).then(function (r) {
       var on = r[0] === true;
       var active = (r[1] && r[1].active) || "main";
+      tomOnScreen = (on && active === "pokemon") ? "pokemon" : null;   // the round clock follows this board
       if (on && active === "pokemon") {
         // Show the tournament board whenever the toggle is on and Pokémon is the
         // active game — identical to opening board.html directly. The board page
@@ -1764,6 +1765,9 @@
   var gameOvEl = null, gameOvFrame = null, gameOvSrc = "", gameCb = String(Date.now());
   // Rotation across concurrent events (active game + signage/tvRotate extras).
   var gameOvRotList = [], gameOvRotIdx = 0, gameOvRotAt = 0, GAME_ROTATE_MS = 15000;
+  // Which game's board is on screen right now, for the round-countdown badge:
+  // the game overlay's current rotation entry, and (higher z) the Pokémon board.
+  var gameOvOnScreen = null, tomOnScreen = null;
   function ensureGameOverlay() {
     if (gameOvEl) return;
     gameOvEl = document.createElement("div");
@@ -1775,8 +1779,8 @@
     gameOvEl.appendChild(gameOvFrame);
     document.body.appendChild(gameOvEl);
   }
-  function showGameOv(src) { gameOvEl.style.display = "block"; if (src !== gameOvSrc) { gameOvSrc = src; gameOvFrame.src = src; } }
-  function hideGameOv() { if (gameOvSrc) { gameOvSrc = ""; gameOvFrame.src = "about:blank"; gameOvEl.style.display = "none"; } }
+  function showGameOv(item) { gameOvOnScreen = item.game; gameOvEl.style.display = "block"; if (item.url !== gameOvSrc) { gameOvSrc = item.url; gameOvFrame.src = item.url; } }
+  function hideGameOv() { gameOvOnScreen = null; if (gameOvSrc) { gameOvSrc = ""; gameOvFrame.src = "about:blank"; gameOvEl.style.display = "none"; } }
   // A game's board for the main TV: its live extension board wins, then its
   // League Pass roster on its league night. Returns null when the game has
   // nothing live right now (used to keep an "extra" out of the rotation until
@@ -1802,23 +1806,68 @@
       // games use this overlay (Pokémon has its own). The active game always
       // shows (its event splash when nothing is live/league); an extra only
       // rotates in while it's actually live or on its league night.
-      var urls = [], seen = {};
+      var items = [], seen = {};   // [{ game, url }] — keep the game key so the TV's round clock can follow the board on screen
       [active].concat(extras).forEach(function (g) {
         if (!g || g === "main" || !GAME_OV[g]) return;
         var url = gameLiveOrLeagueUrl(g, live);
         if (!url && g === active) url = "event-tv.html?game=" + g + "&t=" + gameCb;
-        if (url && !seen[url]) { seen[url] = 1; urls.push(url); }
+        if (url && !seen[url]) { seen[url] = 1; items.push({ game: g, url: url }); }
       });
-      if (!urls.length) { hideGameOv(); gameOvRotList = []; return; }
+      if (!items.length) { hideGameOv(); gameOvRotList = []; return; }
+      var key = items.map(function (it) { return it.url; }).join("|");
       // Set changed → show the first board now and (re)start the rotation clock.
-      if (urls.join("|") !== gameOvRotList.join("|")) {
-        gameOvRotList = urls; gameOvRotIdx = 0; gameOvRotAt = Date.now(); showGameOv(urls[0]); return;
+      if (key !== gameOvRotList.map(function (it) { return it.url; }).join("|")) {
+        gameOvRotList = items; gameOvRotIdx = 0; gameOvRotAt = Date.now(); showGameOv(items[0]); return;
       }
-      if (urls.length === 1) { showGameOv(urls[0]); return; }
+      if (items.length === 1) { showGameOv(items[0]); return; }
       if (Date.now() - gameOvRotAt >= GAME_ROTATE_MS) {       // flip to the next event
-        gameOvRotIdx = (gameOvRotIdx + 1) % urls.length; gameOvRotAt = Date.now();
+        gameOvRotIdx = (gameOvRotIdx + 1) % items.length; gameOvRotAt = Date.now();
       }
-      showGameOv(urls[gameOvRotIdx]);
+      showGameOv(items[gameOvRotIdx % items.length]);
+    }).catch(function () {});
+  }
+
+  // ---- Round countdown badge (display/timer) ---------------------------
+  // Top-right clock for the game whose board is on screen. Layered at z 9550:
+  // above the game (9300) and Pokémon (9500) boards, below trivia (9600) and
+  // bingo (9650) so those cover it. Reads display/timer every 5s and ticks the
+  // digits locally every second from startedAt + lengthMs (the kiosk compares
+  // its own clock to the server timestamp, so keep the kiosks time-synced).
+  var timerBadgeEl = null, timerNode = {}, timerBoardOn = false;
+  function ensureTimerBadge() {
+    if (timerBadgeEl) return;
+    timerBadgeEl = document.createElement("div");
+    timerBadgeEl.style.cssText = "position:fixed;top:2.2vh;right:1.6vw;z-index:9550;display:none;text-align:center;" +
+      "padding:1.1vh 1.8vw;border-radius:1.4vh;background:rgba(9,11,15,.82);border:.35vh solid #888;" +
+      "box-shadow:0 1vh 3vh rgba(0,0,0,.5);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;";
+    timerBadgeEl.innerHTML =
+      '<div class="tb-r" style="font-size:1.9vh;font-weight:800;letter-spacing:.09em;text-transform:uppercase;"></div>' +
+      '<div class="tb-t" style="font-size:6.4vh;font-weight:900;line-height:1;margin-top:.2vh;font-variant-numeric:tabular-nums;"></div>' +
+      '<div class="tb-n" style="font-size:1.7vh;font-weight:700;margin-top:.2vh;height:1.9vh;"></div>';
+    document.body.appendChild(timerBadgeEl);
+  }
+  function timerClock(ms) { var s = Math.max(0, Math.round(ms / 1000)), m = Math.floor(s / 60); s = s % 60; return m + ":" + (s < 10 ? "0" : "") + s; }
+  function tickTimer() {
+    ensureTimerBadge();
+    var game = tomOnScreen || gameOvOnScreen;   // the Pokémon board sits above the game overlay
+    var t = (game && timerBoardOn) ? timerNode[game] : null;
+    if (!t || (t.state !== "running" && t.state !== "paused")) { timerBadgeEl.style.display = "none"; return; }
+    var paused = t.state === "paused";
+    var remaining = paused ? (t.pausedLeftMs || 0) : ((t.startedAt || 0) + (t.lengthMs || 0) - Date.now());
+    if (!paused && remaining < -15 * 60000) { timerBadgeEl.style.display = "none"; return; }   // hide 15 min after time
+    var color = (BGF.COLORS && BGF.COLORS[game]) || "#a07bff";
+    var over = remaining <= 0;
+    var tint = over ? "#ff5a5f" : (remaining < 5 * 60000 ? "#f5a623" : color);   // red at time, amber under 5:00
+    timerBadgeEl.style.borderColor = tint;
+    var r = timerBadgeEl.querySelector(".tb-r"); r.textContent = "Round " + (t.round || 1); r.style.color = tint;
+    var tm = timerBadgeEl.querySelector(".tb-t"); tm.textContent = over ? "Time" : timerClock(remaining); tm.style.color = tint;
+    var n = timerBadgeEl.querySelector(".tb-n"); n.textContent = paused ? "Paused" : ""; n.style.color = tint;
+    timerBadgeEl.style.display = "block";
+  }
+  function loadTimer() {
+    if (!global.BGF) return;
+    Promise.all([BGF.fbGet("display/board"), BGF.fbGet("display/timer")]).then(function (r) {
+      timerBoardOn = r[0] === true; timerNode = r[1] || {};
     }).catch(function () {});
   }
 
@@ -1857,6 +1906,8 @@
       loadBingoOverlay(); setInterval(loadBingoOverlay, 4000);
       // Game events (Magic / One Piece / Riftbound): full-screen "tonight's event".
       loadGameOverlay(); setInterval(loadGameOverlay, 5000);
+      // Round countdown badge over whichever board is on screen.
+      loadTimer(); setInterval(loadTimer, 5000); setInterval(tickTimer, 1000);
     }
 
     // Unattended signage: reload hourly with a cache-buster so future updates

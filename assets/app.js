@@ -921,11 +921,55 @@
     });
   }
 
+  // ---- Round timers (config + the phone widget both drive /display/timer) ----
+  // One clock per game at display/timer/<game>: { round, state:"running"|"paused"
+  // |"ended", startedAt, lengthMs, pausedLeftMs, minutes, by:"config"|"widget" }.
+  // startedAt uses Firebase's SERVER clock, so no device's clock sets the
+  // countdown — the TV just compares its Date.now() to it. See PROJECT.md.
+  var SERVER_TS = { ".sv": "timestamp" };
+  function timerPath(game) { return "display/timer/" + game; }
+  var timer = {
+    read: function (game) { return fbGet(timerPath(game)); },
+    readAll: function () { return fbGet("display/timer"); },
+    // Start round N: PUT the whole node fresh.
+    start: function (game, round, minutes, by) {
+      minutes = (minutes > 0) ? minutes : 50;
+      return fbSet(timerPath(game), {
+        round: round || 1, state: "running", startedAt: SERVER_TS,
+        lengthMs: minutes * 60000, pausedLeftMs: null, minutes: minutes, by: by || "config"
+      });
+    },
+    // Add minutes — to the remaining time while paused, else to the run length.
+    add: function (game, mins, by) {
+      return fbGet(timerPath(game)).then(function (t) {
+        if (!t) return null;
+        var up = { by: by || "config" };
+        if (t.state === "paused") up.pausedLeftMs = Math.max(0, (t.pausedLeftMs || 0) + mins * 60000);
+        else up.lengthMs = Math.max(0, (t.lengthMs || 0) + mins * 60000);
+        return fbUpdate(timerPath(game), up);
+      });
+    },
+    pause: function (game, by) {
+      return fbGet(timerPath(game)).then(function (t) {
+        if (!t || t.state !== "running") return null;
+        var left = Math.max(0, (t.startedAt || 0) + (t.lengthMs || 0) - Date.now());
+        return fbUpdate(timerPath(game), { state: "paused", pausedLeftMs: left, by: by || "config" });
+      });
+    },
+    resume: function (game, by) {
+      return fbGet(timerPath(game)).then(function (t) {
+        if (!t || t.state !== "paused") return null;
+        return fbUpdate(timerPath(game), { state: "running", startedAt: SERVER_TS, lengthMs: Math.max(0, t.pausedLeftMs || 0), pausedLeftMs: null, by: by || "config" });
+      });
+    },
+    end: function (game, by) { return fbUpdate(timerPath(game), { state: "ended", by: by || "config" }); }
+  };
+
   // ---- Expose ----------------------------------------------------------
   window.BGF = {
     EVENTS: EVENTS, LABELS: LABELS, COLORS: COLORS, MAX_TABLES: MAX_TABLES, BOARD_API: BOARD_API,
     getTable: getTable, getConfig: getConfig, setActive: setActive,
-    fbGet: fbGet, fbShallow: fbShallow, fbSet: fbSet, fbUpdate: fbUpdate,
+    fbGet: fbGet, fbShallow: fbShallow, fbSet: fbSet, fbUpdate: fbUpdate, timer: timer,
     routeHome: routeHome, initEvent: initEvent, initConfig: initConfig,
     initBigScreen: initBigScreen, latestLiveTournament: latestLiveTournament, liveTableTarget: liveTableTarget,
     initDisplay: initDisplay, mountEventOverlay: mountEventOverlay, initSignage: initSignage,
