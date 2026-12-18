@@ -382,5 +382,88 @@
       });
     })();
   </script>
+  <script>
+    // Round timer strip inside each game's switch-row. Drives display/timer/<game>
+    // through BGF.timer (same moves the phone widget uses). Styles are inline so a
+    // CSS cache can't strand it. Shown when the row is on, the game is ticked under
+    // "Also rotate on the big TV", or a timer is already running for it.
+    (function () {
+      if (!window.BGF || !BGF.timer) return;
+      var GAMES = ["pokemon", "onepiece", "riftbound", "mtg", "cyberpunk"];
+      var cache = { node: {}, rotate: [] }, strips = {};
+      function mk(tag, txt, css) { var e = document.createElement(tag); if (txt != null) e.textContent = txt; if (css) e.style.cssText = css; return e; }
+      function btn(label, primary) {
+        var b = mk("button", label, "padding:6px 10px;border-radius:8px;border:1px solid #2a2e39;background:" + (primary ? "#2f6fed" : "#191b22") + ";color:#fff;font-size:13px;line-height:1;cursor:pointer;");
+        b.type = "button"; return b;
+      }
+      function clockStr(ms) { var s = Math.max(0, Math.round(ms / 1000)), m = Math.floor(s / 60); s = s % 60; return m + ":" + (s < 10 ? "0" : "") + s; }
+
+      GAMES.forEach(function (game) {
+        var input = document.querySelector('.toggle input[data-page="' + game + '"]');
+        var row = input && input.closest(".switch-row");
+        if (!row) return;
+        var s = mk("div", null, "flex:1 1 100%;margin-top:10px;padding-top:10px;border-top:1px solid rgba(255,255,255,.12);flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:#9aa0ad;");
+        s.style.display = "none";
+        var rminus = btn("\u2212"), roundEl = mk("b", "1", "min-width:16px;text-align:center;font-size:15px;color:#fff;"), rplus = btn("+");
+        var minEl = mk("input"); minEl.type = "number"; minEl.min = "1"; minEl.value = "50";
+        minEl.style.cssText = "width:52px;padding:5px;border-radius:8px;border:1px solid #2a2e39;background:#0e0f13;color:#f4f5f7;font-size:13px;";
+        var start = btn("Start round", true), a1 = btn("+1"), a5 = btn("+5"), pause = btn("Pause"), end = btn("End");
+        var clock = mk("span", "", "margin-left:auto;font-weight:800;font-variant-numeric:tabular-nums;color:#fff;");
+        [mk("span", "Round"), rminus, roundEl, rplus, minEl, mk("span", "min"), start, a1, a5, pause, end, clock].forEach(function (x) { s.appendChild(x); });
+        row.appendChild(s);
+        var st = { el: s, round: roundEl, min: minEl, start: start, a1: a1, a5: a5, pause: pause, end: end, clock: clock, localRound: 1, touched: false, arm: 0 };
+        strips[game] = st;
+        rminus.onclick = function () { st.localRound = Math.max(1, st.localRound - 1); st.touched = true; roundEl.textContent = st.localRound; };
+        rplus.onclick = function () { st.localRound = st.localRound + 1; st.touched = true; roundEl.textContent = st.localRound; };
+        start.onclick = function () {
+          var t = cache.node[game], mins = parseInt(minEl.value, 10) || 50;
+          if (t && (t.state === "running" || t.state === "paused") && !st.arm) {   // restart needs a second tap (no confirm dialogs on kiosks)
+            st.arm = Date.now(); start.textContent = "Tap again to restart";
+            setTimeout(function () { if (Date.now() - st.arm >= 2900) { st.arm = 0; start.textContent = "Start round"; } }, 3000);
+            return;
+          }
+          st.arm = 0; start.textContent = "Start round"; st.touched = false;
+          BGF.timer.start(game, st.localRound, mins).then(poll).catch(function () {});
+        };
+        a1.onclick = function () { BGF.timer.add(game, 1).then(poll).catch(function () {}); };
+        a5.onclick = function () { BGF.timer.add(game, 5).then(poll).catch(function () {}); };
+        pause.onclick = function () { var t = cache.node[game]; (t && t.state === "paused" ? BGF.timer.resume(game) : BGF.timer.pause(game)).then(poll).catch(function () {}); };
+        end.onclick = function () { st.touched = false; BGF.timer.end(game).then(poll).catch(function () {}); };
+      });
+
+      function render() {
+        GAMES.forEach(function (game) {
+          var st = strips[game]; if (!st) return;
+          var input = document.querySelector('.toggle input[data-page="' + game + '"]');
+          var row = input && input.closest(".switch-row");
+          var t = cache.node[game];
+          var active = t && (t.state === "running" || t.state === "paused");
+          var show = (row && row.getAttribute("data-on") === "true") || cache.rotate.indexOf(game) >= 0 || active;
+          st.el.style.display = show ? "flex" : "none";
+          if (!show) return;
+          if (t && !st.touched) st.localRound = t.round || 1;
+          st.round.textContent = st.localRound;
+          if (t && t.minutes && document.activeElement !== st.min) st.min.value = t.minutes;
+          var paused = t && t.state === "paused";
+          st.pause.textContent = paused ? "Resume" : "Pause";
+          st.pause.disabled = !active; st.a1.disabled = !active; st.a5.disabled = !active;
+          st.end.disabled = !(t && t.state && t.state !== "ended");
+          [st.pause, st.a1, st.a5, st.end].forEach(function (b) { b.style.opacity = b.disabled ? ".45" : "1"; b.style.cursor = b.disabled ? "default" : "pointer"; });
+          if (active) {
+            var rem = paused ? (t.pausedLeftMs || 0) : ((t.startedAt || 0) + (t.lengthMs || 0) - Date.now());
+            var over = rem <= 0;
+            st.clock.textContent = "R" + (t.round || 1) + " · " + (over ? "Time" : clockStr(rem)) + (paused ? " · Paused" : "");
+            st.clock.style.color = over ? "#ff5a5f" : (rem < 300000 ? "#f5a623" : "#7ad17a");
+          } else { st.clock.textContent = ""; }
+        });
+      }
+      function poll() {
+        Promise.all([BGF.timer.readAll(), BGF.fbGet("signage/tvRotate")]).then(function (r) {
+          cache.node = r[0] || {}; cache.rotate = Array.isArray(r[1]) ? r[1] : []; render();
+        }).catch(function () {});
+      }
+      poll(); setInterval(poll, 2500); setInterval(render, 1000);
+    })();
+  </script>
 </body>
 </html>
