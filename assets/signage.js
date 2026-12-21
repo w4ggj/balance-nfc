@@ -1675,11 +1675,14 @@
         // roster + check-in QR instead of the event card.
         latestTomUpdatedMs().then(function (ms) {
           var liveNow = demo || (ms > 0 && (Date.now() - ms < TOURNEY_LIVE_MS));
-          applyTvOverlay(liveNow
-            ? ("board.html?game=pokemon&cb=" + tvCb + extra)
-            : leagueNight("pokemon")
+          if (liveNow) { applyTvOverlay("board.html?game=pokemon&cb=" + tvCb + extra); return; }
+          // A scheduled event wins the big TV; the League Pass roster shows
+          // only on a league night with no event tonight.
+          eventTonight("pokemon").then(function (hasEv) {
+            applyTvOverlay((leagueNight("pokemon") && !hasEv)
               ? ("league-board.html?game=pokemon&t=" + tvCb)
               : ("event-tv.html?game=pokemon&t=" + tvCb + extra));
+          });
         }).catch(function () {
           applyTvOverlay("board.html?game=pokemon&cb=" + tvCb + extra);
         });
@@ -1782,15 +1785,24 @@
   function showGameOv(item) { gameOvOnScreen = item.game; gameOvEl.style.display = "block"; if (item.url !== gameOvSrc) { gameOvSrc = item.url; gameOvFrame.src = item.url; } }
   function hideGameOv() { gameOvOnScreen = null; if (gameOvSrc) { gameOvSrc = ""; gameOvFrame.src = "about:blank"; gameOvEl.style.display = "none"; } }
   // A game's board for the main TV: its live extension board wins, then its
-  // League Pass roster on its league night. Returns null when the game has
-  // nothing live right now (used to keep an "extra" out of the rotation until
-  // it actually starts).
+  // Event-tonight flags (same source as the event-tv card). A scheduled event
+  // wins the big TV, so the League Pass roster only shows on a league night
+  // with no event tonight. BGFG.hasEventTonight caches per game (~4 min); we
+  // keep a synchronous mirror so the board-list build below stays sync.
+  var evTonight = {};
+  function eventTonight(g) {
+    if (!global.BGFG || !BGFG.hasEventTonight) return Promise.resolve(false);
+    return BGFG.hasEventTonight(g).then(function (v) { evTonight[g] = v; return v; }).catch(function () { return !!evTonight[g]; });
+  }
+  // League Pass roster on its league night, only when no event is scheduled
+  // tonight. Returns null when the game has nothing live right now (used to
+  // keep an "extra" out of the rotation until it actually starts).
   function gameLiveOrLeagueUrl(g, live) {
     var code = GAME_CODE[g];
     var liveForGame = live && typeof live.key === "string" && code &&
       live.key.indexOf("x-" + code + "-") === 0 && (Date.now() - (live.updatedMs || 0) < GAME_LIVE_MS);
     if (liveForGame) return "board.html?t=" + encodeURIComponent(live.key);
-    if (leagueNight(g)) return "league-board.html?game=" + g + "&t=" + gameCb;
+    if (leagueNight(g) && !evTonight[g]) return "league-board.html?game=" + g + "&t=" + gameCb;
     return null;
   }
   function loadGameOverlay() {
@@ -1802,6 +1814,13 @@
       var live = r[3];
       ensureGameOverlay();
       if (!on) { hideGameOv(); gameOvRotList = []; return; }
+      // Refresh event-tonight flags for every candidate before deciding, so a
+      // scheduled event beats the roster on this game's league night.
+      var cand = [active].concat(extras).filter(function (g) { return g && g !== "main" && GAME_OV[g]; });
+      Promise.all(cand.map(eventTonight)).then(function () { buildGameOverlay(active, extras, live); }).catch(function () { buildGameOverlay(active, extras, live); });
+    }).catch(function () {});
+  }
+  function buildGameOverlay(active, extras, live) {
       // Build the ordered, de-duplicated list of boards to show. Only GAME_OV
       // games use this overlay (Pokémon has its own). The active game always
       // shows (its event splash when nothing is live/league); an extra only
@@ -1824,7 +1843,6 @@
         gameOvRotIdx = (gameOvRotIdx + 1) % items.length; gameOvRotAt = Date.now();
       }
       showGameOv(items[gameOvRotIdx % items.length]);
-    }).catch(function () {});
   }
 
   // ---- Round countdown badge (display/timer) ---------------------------

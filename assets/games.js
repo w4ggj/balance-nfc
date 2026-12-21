@@ -91,6 +91,31 @@
     return (title || "").replace(/^\s*[a-z]*\.?\s*[\d]{1,4}[\d./,\- ]*[-–—:]?\s*/i, "").trim() || title;
   }
 
+  // ---- Is there an event tonight for this game? ------------------------
+  // Same source and date match as the event-tv card, so callers (the signage
+  // TV) only defer to the event card when it will actually have an event to
+  // show. Cached per game (~4 min) so the unattended TVs don't hammer Shopify.
+  var _tonightCache = {};   // game -> { at: ms, val: bool }
+  var TONIGHT_TTL = 4 * 60 * 1000;
+  function hasEventTonight(game) {
+    var G = GAMES[game];
+    if (!G || !G.eventsHandle) return Promise.resolve(false);
+    var c = _tonightCache[game];
+    if (c && (Date.now() - c.at < TONIGHT_TTL)) return Promise.resolve(c.val);
+    var url = SHOP + "/collections/" + G.eventsHandle + "/products.json?limit=250";
+    return fetch(url, { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) {
+        var list = (data && data.products) || [];
+        var val = list.some(function (p) { return isTonight(p.title); });
+        _tonightCache[game] = { at: Date.now(), val: val };
+        return val;
+      })
+      // On a network/CORS error keep the last known value; else assume no event
+      // (so a league night still falls back to the roster rather than going blank).
+      .catch(function () { return c ? c.val : false; });
+  }
+
   // ---- tonight's event (Shopify) ---------------------------------------
   function loadTonight(game, host) {
     var G = GAMES[game];
@@ -284,6 +309,6 @@
     setInterval(function () { loadTonightTv(game, host); }, 60000); // stay live
   }
 
-  global.BGFG = { GAMES: GAMES, LINKS: LINKS, initGame: initGame, initGameTv: initGameTv, isTonight: isTonight, stripDate: stripDate };
+  global.BGFG = { GAMES: GAMES, LINKS: LINKS, initGame: initGame, initGameTv: initGameTv, isTonight: isTonight, stripDate: stripDate, hasEventTonight: hasEventTonight };
   if (typeof module !== "undefined" && module.exports) module.exports = global.BGFG;
 })(typeof window !== "undefined" ? window : globalThis);
