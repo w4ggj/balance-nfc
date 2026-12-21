@@ -91,6 +91,31 @@
     return (title || "").replace(/^\s*[a-z]*\.?\s*[\d]{1,4}[\d./,\- ]*[-–—:]?\s*/i, "").trim() || title;
   }
 
+  // ---- Is there an event tonight for this game? ------------------------
+  // Same source and date match as the event-tv card, so callers (the signage
+  // TV) only defer to the event card when it will actually have an event to
+  // show. Cached per game (~4 min) so the unattended TVs don't hammer Shopify.
+  var _tonightCache = {};   // game -> { at: ms, val: bool }
+  var TONIGHT_TTL = 4 * 60 * 1000;
+  function hasEventTonight(game) {
+    var G = GAMES[game];
+    if (!G || !G.eventsHandle) return Promise.resolve(false);
+    var c = _tonightCache[game];
+    if (c && (Date.now() - c.at < TONIGHT_TTL)) return Promise.resolve(c.val);
+    var url = SHOP + "/collections/" + G.eventsHandle + "/products.json?limit=250";
+    return fetch(url, { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) {
+        var list = (data && data.products) || [];
+        var val = list.some(function (p) { return isTonight(p.title); });
+        _tonightCache[game] = { at: Date.now(), val: val };
+        return val;
+      })
+      // On a network/CORS error keep the last known value; else assume no event
+      // (so a league night still falls back to the roster rather than going blank).
+      .catch(function () { return c ? c.val : false; });
+  }
+
   // ---- tonight's event (Shopify) ---------------------------------------
   function loadTonight(game, host) {
     var G = GAMES[game];
@@ -227,6 +252,40 @@
     catch (e) { return ""; }
   }
   var CHECKIN_BASE = "https://nfc.balancegamingfl.com/checkin.html?game=";
+  var LEAGUE_CHECKIN_BASE = "https://nfc.balancegamingfl.com/league.html?game=";   // League Pass points sign-in (same as the roster board QR)
+
+  function isLeagueNightToday(game) {
+    if (!(game in LEAGUE_DOW)) return false;
+    var days = LEAGUE_DOW[game]; if (!Array.isArray(days)) days = [days];
+    return days.indexOf(easternNowParts().dow) >= 0;
+  }
+  // A small always-on check-in QR in the corner of the event card, so on a
+  // league night players not in the event can still scan to earn their League
+  // Pass point while the event splash is up. Singleton (id), toggled each
+  // render; inline styles so a stylesheet cache can't strand it on a TV.
+  function ensureLeagueQrCorner(game, show) {
+    var id = "evtvLeagueQr", box = document.getElementById(id);
+    if (!show) { if (box) box.style.display = "none"; return; }
+    var svg = qrSvg(LEAGUE_CHECKIN_BASE + game, 6);
+    if (!svg) { if (box) box.style.display = "none"; return; }
+    if (!box) {
+      box = el("div"); box.id = id;
+      box.style.cssText = "position:fixed;right:2.4vw;bottom:3vh;z-index:40;background:#fff;color:#111;" +
+        "border-radius:1.2vh;padding:1.1vh 1.2vh .8vh;text-align:center;box-shadow:0 1vh 3vh rgba(0,0,0,.45);" +
+        "font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:20vh;";
+      var qr = el("div"); qr.id = id + "Svg"; qr.style.cssText = "width:14vh;height:14vh;margin:0 auto;";
+      box.appendChild(qr);
+      var cap = el("div"); cap.style.cssText = "font-size:1.7vh;font-weight:800;margin-top:.6vh;line-height:1.1;";
+      cap.textContent = "Scan to check in";
+      box.appendChild(cap);
+      var sub = el("div"); sub.style.cssText = "font-size:1.25vh;font-weight:600;color:#555;margin-top:.15vh;";
+      sub.textContent = "League Pass · 1 point";
+      box.appendChild(sub);
+      document.body.appendChild(box);
+    }
+    document.getElementById(id + "Svg").innerHTML = svg;
+    box.style.display = "block";
+  }
 
   // ---- TV / wall version (event-tv.html?game=…) ------------------------
   // Big-screen "tonight's event" for the advertising display. Same Shopify
@@ -245,6 +304,9 @@
   function renderTonightTv(game, host, events) {
     var G = GAMES[game];
     host.innerHTML = "";
+    // League night: keep a check-in QR in the corner even while the event card
+    // is up, so non-event players can still earn their League Pass point.
+    ensureLeagueQrCorner(game, isLeagueNightToday(game));
     if (events === null || (events && !events.length)) {
       host.appendChild(el("div", "evtv-kicker", "Tonight at Balance"));
       host.appendChild(el("div", "evtv-title", (events === null) ? "See tonight's schedule" : "No " + G.short + " event tonight"));
@@ -284,6 +346,6 @@
     setInterval(function () { loadTonightTv(game, host); }, 60000); // stay live
   }
 
-  global.BGFG = { GAMES: GAMES, LINKS: LINKS, initGame: initGame, initGameTv: initGameTv, isTonight: isTonight, stripDate: stripDate };
+  global.BGFG = { GAMES: GAMES, LINKS: LINKS, initGame: initGame, initGameTv: initGameTv, isTonight: isTonight, stripDate: stripDate, hasEventTonight: hasEventTonight };
   if (typeof module !== "undefined" && module.exports) module.exports = global.BGFG;
 })(typeof window !== "undefined" ? window : globalThis);

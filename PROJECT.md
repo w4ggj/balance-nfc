@@ -92,7 +92,10 @@ GitHub Pages) — re-deploy by pasting `board-api/worker.js` into the dashboard.
   `nfc.balancegamingfl.com` + HTTPS.
 - Live state in **Firebase Realtime Database** (event toggle `active`, Swiss
   `/tournament`, TOM `/tournaments`, Commander `/commander`, `/display` toggle,
-  signage `/signage` = special / ticker / tickerSpeed / featured).
+  `/display/timer/<game>` = per-game round countdown (round / state / startedAt
+  (server clock) / lengthMs / pausedLeftMs / minutes / by — driven by config.html
+  and the Today-at-Balance phone widget, shown on the main signage TV),
+  signage `/signage` = special / ticker / tickerSpeed / featured / tvRotate).
 - **Firebase Auth (email-link)** for Commander League players only; all other
   pages are anonymous. RTDB rules integrity-check player writes (own node,
   write-once votes, no self-vote). Rules reference: `COMMANDER_SETUP.md`.

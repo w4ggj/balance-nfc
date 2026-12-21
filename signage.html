@@ -238,7 +238,7 @@
     /* Cache-bust the scripts so the unattended TVs always run the latest build. */
     (function () {
       var t = Date.now();
-      ["assets/qrcode.js", "assets/app.js", "assets/commander.js", "assets/tournament.js", "assets/shelf.js", "assets/signage.js"]
+      ["assets/qrcode.js", "assets/app.js", "assets/games.js", "assets/commander.js", "assets/tournament.js", "assets/shelf.js", "assets/signage.js"]
         .forEach(function (src) { document.write('<script src="' + src + '?t=' + t + '"><\/script>'); });
     })();
   </script>
