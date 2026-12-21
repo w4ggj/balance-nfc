@@ -263,17 +263,20 @@
   // league night players not in the event can still scan to earn their League
   // Pass point while the event splash is up. Singleton (id), toggled each
   // render; inline styles so a stylesheet cache can't strand it on a TV.
-  function ensureLeagueQrCorner(game, show) {
+  function ensureLeagueQrCorner(game, show, opts) {
+    opts = opts || {};
     var id = "evtvLeagueQr", box = document.getElementById(id);
     if (!show) { if (box) box.style.display = "none"; return; }
     var svg = qrSvg(LEAGUE_CHECKIN_BASE + game, 6);
     if (!svg) { if (box) box.style.display = "none"; return; }
+    // Default corner: bottom-right (event card has nothing there). The live
+    // board passes opts to sit lower-left, clear of its shelf bar + footer.
+    var pos = "right:" + (opts.right || "2.4vw") + ";" + (opts.left ? "left:" + opts.left + ";" : "") +
+      "bottom:" + (opts.bottom || "3vh") + ";";
+    var size = opts.size || "14vh";
     if (!box) {
       box = el("div"); box.id = id;
-      box.style.cssText = "position:fixed;right:2.4vw;bottom:3vh;z-index:40;background:#fff;color:#111;" +
-        "border-radius:1.2vh;padding:1.1vh 1.2vh .8vh;text-align:center;box-shadow:0 1vh 3vh rgba(0,0,0,.45);" +
-        "font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:20vh;";
-      var qr = el("div"); qr.id = id + "Svg"; qr.style.cssText = "width:14vh;height:14vh;margin:0 auto;";
+      var qr = el("div"); qr.id = id + "Svg"; qr.style.cssText = "width:" + size + ";height:" + size + ";margin:0 auto;";
       box.appendChild(qr);
       var cap = el("div"); cap.style.cssText = "font-size:1.7vh;font-weight:800;margin-top:.6vh;line-height:1.1;";
       cap.textContent = "Scan to check in";
@@ -283,9 +286,15 @@
       box.appendChild(sub);
       document.body.appendChild(box);
     }
+    box.style.cssText = "position:fixed;" + pos + "z-index:40;background:#fff;color:#111;" +
+      "border-radius:1.2vh;padding:1.1vh 1.2vh .8vh;text-align:center;box-shadow:0 1vh 3vh rgba(0,0,0,.45);" +
+      "font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;max-width:20vh;";
     document.getElementById(id + "Svg").innerHTML = svg;
     box.style.display = "block";
   }
+  // Public: show the League Pass check-in QR on this page if it's the game's
+  // league night. Used by the live board (board.html) as well as the event card.
+  function showLeagueQr(game, opts) { ensureLeagueQrCorner(game, isLeagueNightToday(game), opts); }
 
   // ---- TV / wall version (event-tv.html?game=…) ------------------------
   // Big-screen "tonight's event" for the advertising display. Same Shopify
@@ -346,6 +355,6 @@
     setInterval(function () { loadTonightTv(game, host); }, 60000); // stay live
   }
 
-  global.BGFG = { GAMES: GAMES, LINKS: LINKS, initGame: initGame, initGameTv: initGameTv, isTonight: isTonight, stripDate: stripDate, hasEventTonight: hasEventTonight };
+  global.BGFG = { GAMES: GAMES, LINKS: LINKS, initGame: initGame, initGameTv: initGameTv, isTonight: isTonight, stripDate: stripDate, hasEventTonight: hasEventTonight, showLeagueQr: showLeagueQr };
   if (typeof module !== "undefined" && module.exports) module.exports = global.BGFG;
 })(typeof window !== "undefined" ? window : globalThis);
