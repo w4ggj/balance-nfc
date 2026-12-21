@@ -20,12 +20,23 @@
   <footer class="tom-foot" id="foot"></footer>
   <p class="credit">Designed by <a href="https://tavaone.com" target="_blank" rel="noopener">Tava One LLC</a></p>
 
-  <script>(function () { var t = Date.now(); ["assets/app.js", "assets/tom.js", "assets/shelf.js"].forEach(function (s) { document.write('<scr' + 'ipt src="' + s + '?t=' + t + '"><\/scr' + 'ipt>'); }); })();</script>
+  <script>(function () { var t = Date.now(); ["assets/qrcode.js", "assets/app.js", "assets/games.js", "assets/tom.js", "assets/shelf.js"].forEach(function (s) { document.write('<scr' + 'ipt src="' + s + '?t=' + t + '"><\/scr' + 'ipt>'); }); })();</script>
   <script>
     TOM.initBoardSplit();
     if (window.BGFShelf && new URLSearchParams(location.search).get("shelf") !== "0") {
       BGFShelf.mountBar(document.getElementById("shelf"), function () { return TOM.currentPath && TOM.currentPath(); }, 12);
     }
+    // League night: show the League Pass check-in QR (lower-left, clear of the
+    // shelf bar + footer) so open-play leaguers can still earn a point while a
+    // tournament is live. Game from ?game=, else from the live key prefix.
+    (function () {
+      var p = new URLSearchParams(location.search), game = p.get("game");
+      if (!game) {
+        var m = (p.get("t") || "").match(/^x-([a-z]+)-/), map = { mtg: "mtg", one: "onepiece", rft: "riftbound", cyb: "cyberpunk" };
+        if (m && map[m[1]]) game = map[m[1]];
+      }
+      if (game && window.BGFG && BGFG.showLeagueQr) BGFG.showLeagueQr(game, { right: "auto", left: "1.6vw", bottom: "16.5vh", size: "11vh" });
+    })();
     // Unattended kiosk: reload every ~20 min so it re-picks the latest event,
     // pulls code updates, and frees Chromium memory on low-RAM devices.
     setTimeout(function () { try { location.reload(); } catch (e) {} }, 20 * 60 * 1000);
