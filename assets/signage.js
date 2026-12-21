@@ -1614,6 +1614,19 @@
     tvOvEl.style.display = "block";
     if (src !== tvOvSrc) { tvOvSrc = src; tvOvFrame.src = src; }
   }
+  // Rotating variant: cycle a list of boards on the Pokémon overlay every
+  // GAME_ROTATE_MS (e.g. tonight's event card ↔ the League Pass check-in
+  // roster). A one-item list behaves like applyTvOverlay; [] hides it.
+  var tvOvList = [], tvOvIdx = 0, tvOvAt = 0;
+  function applyTvOverlayList(list) {
+    list = (list || []).filter(Boolean);
+    if (!list.length) { applyTvOverlay(""); tvOvList = []; return; }
+    var key = list.join("|");
+    if (key !== tvOvList.join("|")) { tvOvList = list; tvOvIdx = 0; tvOvAt = Date.now(); applyTvOverlay(list[0]); return; }
+    if (list.length === 1) { applyTvOverlay(list[0]); return; }
+    if (Date.now() - tvOvAt >= GAME_ROTATE_MS) { tvOvIdx = (tvOvIdx + 1) % list.length; tvOvAt = Date.now(); }
+    applyTvOverlay(list[tvOvIdx % list.length]);
+  }
   // A Pokémon tournament counts as "live" only if its TOM snapshot was updated
   // this recently; otherwise the Pokémon toggle shows the event card, not a
   // stale old board. ~3h: a couple hours after the last round posts the screen
@@ -1675,19 +1688,22 @@
         // roster + check-in QR instead of the event card.
         latestTomUpdatedMs().then(function (ms) {
           var liveNow = demo || (ms > 0 && (Date.now() - ms < TOURNEY_LIVE_MS));
-          if (liveNow) { applyTvOverlay("board.html?game=pokemon&cb=" + tvCb + extra); return; }
-          // A scheduled event wins the big TV; the League Pass roster shows
-          // only on a league night with no event tonight.
+          if (liveNow) { applyTvOverlayList(["board.html?game=pokemon&cb=" + tvCb + extra]); return; }
+          // A scheduled event takes the big TV. On a league night with an event
+          // the TV rotates the event card and the League Pass roster so players
+          // not in the event can still check in; a league night with no event
+          // shows the roster; an ordinary night shows the event card.
           eventTonight("pokemon").then(function (hasEv) {
-            applyTvOverlay((leagueNight("pokemon") && !hasEv)
-              ? ("league-board.html?game=pokemon&t=" + tvCb)
-              : ("event-tv.html?game=pokemon&t=" + tvCb + extra));
+            var ev = "event-tv.html?game=pokemon&t=" + tvCb + extra;
+            var roster = "league-board.html?game=pokemon&t=" + tvCb;
+            var lg = leagueNight("pokemon");
+            applyTvOverlayList(lg ? (hasEv ? [ev, roster] : [roster]) : [ev]);
           });
         }).catch(function () {
-          applyTvOverlay("board.html?game=pokemon&cb=" + tvCb + extra);
+          applyTvOverlayList(["board.html?game=pokemon&cb=" + tvCb + extra]);
         });
       } else {
-        applyTvOverlay("");
+        applyTvOverlay(""); tvOvList = [];
       }
     }).catch(function () {});
   }
@@ -1794,16 +1810,28 @@
     if (!global.BGFG || !BGFG.hasEventTonight) return Promise.resolve(false);
     return BGFG.hasEventTonight(g).then(function (v) { evTonight[g] = v; return v; }).catch(function () { return !!evTonight[g]; });
   }
-  // League Pass roster on its league night, only when no event is scheduled
-  // tonight. Returns null when the game has nothing live right now (used to
-  // keep an "extra" out of the rotation until it actually starts).
-  function gameLiveOrLeagueUrl(g, live) {
+  // Boards a game contributes to the main-TV rotation, in order. A live
+  // extension board wins outright. Otherwise: the active game always shows its
+  // event splash; on a league night it also shows the League Pass roster so
+  // players not in the event can still check in (both rotate). An extra (a
+  // "rotate on the big TV" game that isn't active) joins only on its league
+  // night — roster, plus its event splash if an event is scheduled. Returns []
+  // when the game has nothing to show right now.
+  function boardsForGame(g, live, isActive) {
     var code = GAME_CODE[g];
     var liveForGame = live && typeof live.key === "string" && code &&
       live.key.indexOf("x-" + code + "-") === 0 && (Date.now() - (live.updatedMs || 0) < GAME_LIVE_MS);
-    if (liveForGame) return "board.html?t=" + encodeURIComponent(live.key);
-    if (leagueNight(g) && !evTonight[g]) return "league-board.html?game=" + g + "&t=" + gameCb;
-    return null;
+    if (liveForGame) return ["board.html?t=" + encodeURIComponent(live.key)];
+    var ev = "event-tv.html?game=" + g + "&t=" + gameCb;
+    var roster = "league-board.html?game=" + g + "&t=" + gameCb;
+    var lg = leagueNight(g);
+    if (isActive) {
+      if (lg && evTonight[g]) return [ev, roster];   // both: event + check-in roster
+      if (lg) return [roster];                        // league night, no event
+      return [ev];                                    // ordinary night → event splash
+    }
+    if (lg) return evTonight[g] ? [ev, roster] : [roster];   // extra only on its league night
+    return [];
   }
   function loadGameOverlay() {
     if (!global.BGF) return;
@@ -1828,9 +1856,9 @@
       var items = [], seen = {};   // [{ game, url }] — keep the game key so the TV's round clock can follow the board on screen
       [active].concat(extras).forEach(function (g) {
         if (!g || g === "main" || !GAME_OV[g]) return;
-        var url = gameLiveOrLeagueUrl(g, live);
-        if (!url && g === active) url = "event-tv.html?game=" + g + "&t=" + gameCb;
-        if (url && !seen[url]) { seen[url] = 1; items.push({ game: g, url: url }); }
+        boardsForGame(g, live, g === active).forEach(function (url) {
+          if (url && !seen[url]) { seen[url] = 1; items.push({ game: g, url: url }); }
+        });
       });
       if (!items.length) { hideGameOv(); gameOvRotList = []; return; }
       var key = items.map(function (it) { return it.url; }).join("|");
