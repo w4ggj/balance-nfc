@@ -145,6 +145,11 @@
     var b = h("b", null, (snap && snap.meta && snap.meta.generatedAt) || "—");
     fresh.appendChild(b);
     foot.appendChild(fresh);
+    // League Pass check-in chip (middle of the footer) on a league night — in
+    // the footer flow so it never covers pairings, even on a full board.
+    if (global.BGFG && BGFG.makeLeagueQrChip && global.__bgfBoardGame) {
+      try { var chip = BGFG.makeLeagueQrChip(global.__bgfBoardGame); if (chip) foot.appendChild(chip); } catch (e) {}
+    }
     var live = h("div", "live");
     live.appendChild(h("span", "pulse"));
     live.appendChild(h("span", null, (snap && snap.meta && snap.meta.sourceLabel) || "Auto-updating from TOM"));
