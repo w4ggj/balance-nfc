@@ -293,8 +293,27 @@
     box.style.display = "block";
   }
   // Public: show the League Pass check-in QR on this page if it's the game's
-  // league night. Used by the live board (board.html) as well as the event card.
+  // league night. Used by the event card (floating corner).
   function showLeagueQr(game, opts) { ensureLeagueQrCorner(game, isLeagueNightToday(game), opts); }
+
+  // A compact horizontal check-in chip for the live board's FOOTER (QR + label),
+  // so it never covers pairings even on a full board. Returns null off a league
+  // night. The live board rebuilds its footer each refresh, so this is rebuilt
+  // with it. Needs qrcode.js on the page.
+  function makeLeagueQrChip(game) {
+    if (!isLeagueNightToday(game)) return null;
+    var svg = qrSvg(LEAGUE_CHECKIN_BASE + game, 4);
+    if (!svg) return null;
+    var chip = el("div"); chip.className = "league-chip";
+    chip.style.cssText = "display:flex;align-items:center;gap:.9vw;background:#fff;color:#111;border-radius:1vh;padding:.55vh .9vh;";
+    var q = el("div"); q.style.cssText = "width:5.4vh;height:5.4vh;flex:0 0 auto;"; q.innerHTML = svg;
+    chip.appendChild(q);
+    var txt = el("div");
+    var t1 = el("div"); t1.style.cssText = "font-size:1.5vh;font-weight:800;line-height:1.15;"; t1.textContent = "Scan to check in";
+    var t2 = el("div"); t2.style.cssText = "font-size:1.2vh;font-weight:600;color:#555;line-height:1.15;"; t2.textContent = "League Pass · 1 point";
+    txt.appendChild(t1); txt.appendChild(t2); chip.appendChild(txt);
+    return chip;
+  }
 
   // ---- TV / wall version (event-tv.html?game=…) ------------------------
   // Big-screen "tonight's event" for the advertising display. Same Shopify
@@ -355,6 +374,6 @@
     setInterval(function () { loadTonightTv(game, host); }, 60000); // stay live
   }
 
-  global.BGFG = { GAMES: GAMES, LINKS: LINKS, initGame: initGame, initGameTv: initGameTv, isTonight: isTonight, stripDate: stripDate, hasEventTonight: hasEventTonight, showLeagueQr: showLeagueQr };
+  global.BGFG = { GAMES: GAMES, LINKS: LINKS, initGame: initGame, initGameTv: initGameTv, isTonight: isTonight, stripDate: stripDate, hasEventTonight: hasEventTonight, showLeagueQr: showLeagueQr, makeLeagueQrChip: makeLeagueQrChip };
   if (typeof module !== "undefined" && module.exports) module.exports = global.BGFG;
 })(typeof window !== "undefined" ? window : globalThis);
