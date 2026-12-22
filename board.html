@@ -35,7 +35,7 @@
         var m = (p.get("t") || "").match(/^x-([a-z]+)-/), map = { mtg: "mtg", one: "onepiece", rft: "riftbound", cyb: "cyberpunk" };
         if (m && map[m[1]]) game = map[m[1]];
       }
-      if (game && window.BGFG && BGFG.showLeagueQr) BGFG.showLeagueQr(game, { right: "auto", left: "1.6vw", bottom: "16.5vh", size: "11vh" });
+      if (game && window.BGFG && BGFG.showLeagueQr) BGFG.showLeagueQr(game, { right: "auto", left: "1.6vw", bottom: "22vh", size: "8.5vh" });
     })();
     // Unattended kiosk: reload every ~20 min so it re-picks the latest event,
     // pulls code updates, and frees Chromium memory on low-RAM devices.
